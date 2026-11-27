@@ -1,0 +1,144 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model (Adamant — Project: adamant-copilot-2026)
+    // ===============================================================
+    //
+    // Collection: users/{uid}/vault
+    // Document ID: {docId} (e.g., 'default')
+    // Access: Owner-only (read, create, update, delete)
+    // Fields:
+    //   - protectedUserName: string (required, 1..100 chars)
+    //   - trustedContactName: string (required, 1..100 chars)
+    //   - trustedContactPhone: string (required, 3..30 chars)
+    //   - safeWordQuestion: string (required, 1..200 chars)
+    //   - safeWordAnswerHint: string (required, 0..100 chars)
+    //   - updatedAt: timestamp or ISO-8601 string (required, <= 64 chars if string)
+    //
+    // Collection: users/{uid}/incidents
+    // Document ID: {incidentId}
+    // Access: Owner-only (read, create, delete); immutable (update denied)
+    // Fields:
+    //   - scamCategory: string (required, 1..100 chars)
+    //   - callerType: string (required, 1..100 chars)
+    //   - riskIndex: number (required, 0..100)
+    //   - audioBytesStored: number (required, must be 0 — zero-audio retention invariant)
+    //   - redactedTranscript: string (required, 0..5000 chars)
+    //   - flaggedPhrases: list (required, <= 20 items)
+    //   - createdAt: timestamp or ISO-8601 string (required, <= 64 chars if string)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidList(listVal, maxSize) {
+      return listVal is list && listVal.size() <= maxSize;
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() >= 10 &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isValidTimestampOrDateString(val) {
+      return val is timestamp || isValidDateString(val);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidVault(data) {
+      let allowedFields = [
+        'protectedUserName',
+        'trustedContactName',
+        'trustedContactPhone',
+        'safeWordQuestion',
+        'safeWordAnswerHint',
+        'updatedAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(allowedFields) &&
+             isValidString(data.protectedUserName, 1, 100) &&
+             isValidString(data.trustedContactName, 1, 100) &&
+             isValidString(data.trustedContactPhone, 3, 30) &&
+             isValidString(data.safeWordQuestion, 1, 200) &&
+             isValidString(data.safeWordAnswerHint, 0, 100) &&
+             isValidTimestampOrDateString(data.updatedAt);
+    }
+
+    function isValidIncident(data) {
+      let allowedFields = [
+        'scamCategory',
+        'callerType',
+        'riskIndex',
+        'audioBytesStored',
+        'redactedTranscript',
+        'flaggedPhrases',
+        'createdAt'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(allowedFields) &&
+             isValidString(data.scamCategory, 1, 100) &&
+             isValidString(data.callerType, 1, 100) &&
+             data.riskIndex is number &&
+             data.riskIndex >= 0 &&
+             data.riskIndex <= 100 &&
+             data.audioBytesStored is number &&
+             data.audioBytesStored == 0 &&
+             isValidString(data.redactedTranscript, 0, 5000) &&
+             isValidList(data.flaggedPhrases, 20) &&
+             isValidTimestampOrDateString(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /users/{uid}/vault/{docId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isValidVault(request.resource.data);
+    }
+
+    match /users/{uid}/incidents/{incidentId} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid) && isValidIncident(request.resource.data);
+      allow update: if false;
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

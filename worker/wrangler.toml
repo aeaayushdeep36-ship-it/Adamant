@@ -1,0 +1,13 @@
+name = "adamant-worker"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Active Flash-Lite model (gemini-2.5-flash auto-routes to gemini-3.5-flash-lite on Dec 1, 2026)
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+# Deployed Cloudflare Pages production origin
+ALLOWED_ORIGIN = "https://adamant-9gi.pages.dev"
+
+# Optional: Uncomment to enable Cloudflare Workers AI (@cf/openai/whisper) fallback
+# [ai]
+# binding = "AI"
