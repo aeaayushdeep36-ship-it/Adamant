@@ -8,6 +8,7 @@ import {
 import { smoothAcousticScore } from '../frontend/src/lib/fusionEngine';
 import { runLocalPreFilter, shouldCallGeminiApi } from '../frontend/src/lib/localPreFilter';
 import { scrubPII } from '../frontend/src/lib/piiScrubber';
+import { appendTranscriptClean } from '../frontend/src/lib/transcriptMerge';
 import worker from '../worker/src/index';
 
 afterEach(() => {
@@ -717,5 +718,30 @@ describe('Cloudflare Worker contract & Gemini 3.5 Flash-Lite integration', () =>
     expect(bodyB.transcript).toBe('Call B transcript');
     expect(bodyB.cached).toBe(false);
     expect(callNum).toBe(2);
+  });
+});
+
+describe('transcriptMerge deduplication', () => {
+  it('prevents repeated opening phrases and trims overlapping word boundaries', () => {
+    expect(
+      appendTranscriptClean(
+        'This is Inspector Rao from CBI Cyber Cell.',
+        'This is Inspector Rao from CBI Cyber Cell.',
+      ),
+    ).toBe('This is Inspector Rao from CBI Cyber Cell.');
+
+    expect(
+      appendTranscriptClean(
+        'Grandma, it is me, Arif.',
+        'it is me, Arif. My voice sounds strange.',
+      ),
+    ).toBe('Grandma, it is me, Arif. My voice sounds strange.');
+
+    expect(
+      appendTranscriptClean(
+        'This is Inspector Rao from CBI Cyber Cell.',
+        'A parcel linked to your Aadhaar was seized.',
+      ),
+    ).toBe('This is Inspector Rao from CBI Cyber Cell. A parcel linked to your Aadhaar was seized.');
   });
 });

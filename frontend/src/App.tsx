@@ -38,6 +38,7 @@ import {
 } from './lib/localPreFilter';
 import { scrubPII } from './lib/piiScrubber';
 import { CALL_SCENARIOS } from './lib/scenarios';
+import { appendTranscriptClean } from './lib/transcriptMerge';
 import './styles/adamant.css';
 
 /* ── Types & Constants ───────────────────────────────────── */
@@ -622,10 +623,7 @@ export default function App() {
 
         setAnalysisSource('gemini-flash-lite');
         if (data.transcript) {
-          const nextTranscript = transcriptRef.current
-            ? `${transcriptRef.current} ${data.transcript}`
-            : data.transcript;
-          setTranscriptClean(nextTranscript);
+          setTranscriptClean(appendTranscriptClean(transcriptRef.current, data.transcript));
         }
         if (data.detectedLanguage) setDetectedLanguage(data.detectedLanguage);
         if (data.scamCategory) setScamCategory(data.scamCategory);
@@ -685,6 +683,7 @@ export default function App() {
       Boolean(workerUrl) && !simulateRateLimit && privacyMode === 'ephemeral-audio';
     setAnalysisSource(canCallAudioGemini ? 'gemini-flash-lite' : 'local-fallback');
 
+    let preAnalyzedSec = 0;
     if (canCallAudioGemini) {
       setIsAudioPreparing(true);
       const prepController = new AbortController();
@@ -695,6 +694,7 @@ export default function App() {
       ]);
       if (mySession !== sessionTokenRef.current) return;
       if (opening) {
+        preAnalyzedSec = opening.durationSeconds;
         await Promise.race([
           handleWavChunk(opening.wavBase64, opening.durationSeconds, opening.metrics, offlineCaption),
           new Promise<void>((resolve) => window.setTimeout(resolve, 4000)),
@@ -745,7 +745,7 @@ export default function App() {
         showToast(`Audio playback blocked: ${msg}`);
         stopAll();
       },
-    });
+    }, preAnalyzedSec);
   };
 
   const runScenario = (scenarioId: string): void => {

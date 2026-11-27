@@ -156,6 +156,7 @@ export class AudioStreamPipeline {
     audioEl: HTMLAudioElement,
     srcUrl: string,
     callbacks: StreamCallbacks,
+    skipInitialChunkSeconds = 0,
   ): Promise<void> {
     this.stop();
     const myRunId = ++this.runId;
@@ -249,7 +250,7 @@ export class AudioStreamPipeline {
     if (myRunId !== this.runId) return;
 
     // ── Step 10: NOW start RAF loop and chunk timers — context is confirmed running ──
-    this.startAnalysisLoop(ctx, analyser, callbacks);
+    this.startAnalysisLoop(ctx, analyser, callbacks, audioEl, skipInitialChunkSeconds);
   }
 
   public async startLiveMic(callbacks: StreamCallbacks): Promise<void> {
@@ -279,12 +280,14 @@ export class AudioStreamPipeline {
     ctx: AudioContext,
     analyser: AnalyserNode,
     callbacks: StreamCallbacks,
+    audioEl?: HTMLAudioElement,
+    skipInitialChunkSeconds = 0,
   ): void {
     const timeData = new Float32Array(analyser.fftSize);
     const freqData = new Uint8Array(analyser.frequencyBinCount);
     const inputRate = ctx.sampleRate;
     const frameDurationMs = (analyser.fftSize / inputRate) * 1000;
-    let lastSamplePushMs = 0;
+    let nextSamplePushMs = performance.now();
 
     // Send an immediate first frame with silence so the oscilloscope shows baseline INSTANTLY
     callbacks.onFrame(new Float32Array(analyser.fftSize), new Uint8Array(analyser.frequencyBinCount), analyzeAcousticChunk(new Float32Array(analyser.fftSize)), 0);
@@ -295,10 +298,16 @@ export class AudioStreamPipeline {
 
       const resampled = resampleTo16k(timeData, inputRate);
       const now = performance.now();
-      if (now - lastSamplePushMs >= frameDurationMs * 0.92) {
-        lastSamplePushMs = now;
+      if (now >= nextSamplePushMs) {
+        // Advance by exact frame duration without drift so no speech slices are skipped
+        nextSamplePushMs = Math.max(now - frameDurationMs, nextSamplePushMs + frameDurationMs);
         this.ringBuffer.push(resampled);
-        this.recentChunkSamples.push(new Float32Array(resampled));
+        // If opening slice [0..skipInitialChunkSeconds] was already sent to Gemini,
+        // wait until playback passes that mark before buffering the next Gemini chunk.
+        const currentAudioTime = audioEl ? audioEl.currentTime : Infinity;
+        if (currentAudioTime >= skipInitialChunkSeconds) {
+          this.recentChunkSamples.push(new Float32Array(resampled));
+        }
       }
 
       const metrics = analyzeAcousticChunk(resampled, freqData);
@@ -309,13 +318,18 @@ export class AudioStreamPipeline {
     };
     this.rafId = requestAnimationFrame(tick);
 
-    // Chunk timers start NOW (after play resolved), so the 1.2s delay is real
+    // Chunk timers start NOW (after play resolved); if opening was pre-analyzed,
+    // wait until post-opening audio accumulates before flushing the next chunk.
+    const initialDelayMs =
+      skipInitialChunkSeconds > 0
+        ? Math.round(skipInitialChunkSeconds * 1000) + FIRST_CHUNK_MS
+        : FIRST_CHUNK_MS;
     this.firstChunkTimerId = window.setTimeout(() => {
       this.flushPendingChunk(callbacks);
       this.chunkTimerId = window.setInterval(() => {
         this.flushPendingChunk(callbacks);
       }, CHUNK_INTERVAL_MS);
-    }, FIRST_CHUNK_MS);
+    }, initialDelayMs);
   }
 
   private flushPendingChunk(callbacks: StreamCallbacks): void {
