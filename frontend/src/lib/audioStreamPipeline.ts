@@ -14,8 +14,8 @@
 import { AudioRingBuffer, analyzeAcousticChunk, type AcousticMetrics } from './acousticAnalyzer';
 
 export const TARGET_SAMPLE_RATE = 16000;
-export const FIRST_CHUNK_MS = 1200;   // Reduced from 2200 → first Gemini call faster
-export const CHUNK_INTERVAL_MS = 4500;
+export const FIRST_CHUNK_MS = 1000;
+export const CHUNK_INTERVAL_MS = 2800;
 
 // Cache MediaElementAudioSourceNode once per <audio> element (W3C Web Audio single-wrap rule).
 // IMPORTANT: We only cache the SOURCE node — we always create a fresh AnalyserNode + AudioContext per session.
@@ -86,16 +86,19 @@ export function encodePcmToWavBase64(samples: Float32Array, sampleRate = TARGET_
   return btoa(binary);
 }
 
+export interface DecodedAudioRam {
+  pcm16k: Float32Array;
+  durationSeconds: number;
+}
+
 /**
- * Fetches and decodes the opening slice (default 2.8s) of an audio URL into
- * a 16 kHz mono WAV Base64 string + acoustic metrics in browser RAM so Gemini
- * can analyze the opening words before playback starts.
+ * Fetches and decodes an audio URL into 16 kHz mono Float32 PCM in browser RAM
+ * so WAV chunks sent to Gemini are sample-accurate (zero RAF frame jitter).
  */
-export async function extractOpeningWavChunk(
+export async function decodeAudioInRam(
   audioUrl: string,
-  maxSeconds = 2.8,
   signal?: AbortSignal,
-): Promise<{ wavBase64: string; durationSeconds: number; metrics: AcousticMetrics } | null> {
+): Promise<DecodedAudioRam | null> {
   try {
     const res = await fetch(audioUrl, { signal });
     if (!res.ok) return null;
@@ -106,15 +109,10 @@ export async function extractOpeningWavChunk(
     try {
       const audioBuf = await decodeCtx.decodeAudioData(arrayBuf);
       const ch0 = audioBuf.getChannelData(0);
-      const maxSamples = Math.min(ch0.length, Math.floor(audioBuf.sampleRate * maxSeconds));
-      const slice = ch0.subarray(0, maxSamples);
-      const resampled = resampleTo16k(slice, audioBuf.sampleRate);
-      const metrics = analyzeAcousticChunk(resampled);
-      const wavBase64 = encodePcmToWavBase64(resampled, TARGET_SAMPLE_RATE);
+      const pcm16k = resampleTo16k(ch0, audioBuf.sampleRate);
       return {
-        wavBase64,
-        durationSeconds: resampled.length / TARGET_SAMPLE_RATE,
-        metrics,
+        pcm16k,
+        durationSeconds: pcm16k.length / TARGET_SAMPLE_RATE,
       };
     } finally {
       void decodeCtx.close();
@@ -122,6 +120,22 @@ export async function extractOpeningWavChunk(
   } catch {
     return null;
   }
+}
+
+export function sliceWavChunkFromRam(
+  decoded: DecodedAudioRam,
+  startSeconds: number,
+  endSeconds: number,
+): { wavBase64: string; durationSeconds: number; metrics: AcousticMetrics } | null {
+  const startIdx = Math.max(0, Math.floor(startSeconds * TARGET_SAMPLE_RATE));
+  const endIdx = Math.min(decoded.pcm16k.length, Math.floor(endSeconds * TARGET_SAMPLE_RATE));
+  if (endIdx - startIdx < 3200) return null; // < 0.2s
+  const slice = decoded.pcm16k.subarray(startIdx, endIdx);
+  return {
+    wavBase64: encodePcmToWavBase64(slice, TARGET_SAMPLE_RATE),
+    durationSeconds: slice.length / TARGET_SAMPLE_RATE,
+    metrics: analyzeAcousticChunk(slice),
+  };
 }
 
 export interface StreamCallbacks {
@@ -156,11 +170,14 @@ export class AudioStreamPipeline {
     audioEl: HTMLAudioElement,
     srcUrl: string,
     callbacks: StreamCallbacks,
-    skipInitialChunkSeconds = 0,
+    options?: { skipInitialChunkSeconds?: number; decodedRam?: DecodedAudioRam | null },
   ): Promise<void> {
     this.stop();
     const myRunId = ++this.runId;
     this.activeAudioEl = audioEl;
+    const skipInitialChunkSeconds = options?.skipInitialChunkSeconds ?? 0;
+    const decodedRam = options?.decodedRam ?? null;
+    let lastSentRamSec = skipInitialChunkSeconds;
 
     // ── Step 1: Set crossOrigin BEFORE src to avoid CORS taint on cached element ──
     audioEl.crossOrigin = 'anonymous';
@@ -199,7 +216,15 @@ export class AudioStreamPipeline {
     // ── Step 5: Set up ended handler BEFORE play ──
     audioEl.onended = () => {
       if (myRunId !== this.runId) return;
-      this.flushPendingChunk(callbacks);
+      if (decodedRam) {
+        const tail = sliceWavChunkFromRam(decodedRam, lastSentRamSec, decodedRam.durationSeconds);
+        if (tail) {
+          lastSentRamSec = decodedRam.durationSeconds;
+          callbacks.onWavChunk(tail.wavBase64, tail.durationSeconds, tail.metrics);
+        }
+      } else {
+        this.flushPendingChunk(callbacks);
+      }
       this.stopTimersOnly();
       callbacks.onEnded?.();
     };
@@ -250,7 +275,20 @@ export class AudioStreamPipeline {
     if (myRunId !== this.runId) return;
 
     // ── Step 10: NOW start RAF loop and chunk timers — context is confirmed running ──
-    this.startAnalysisLoop(ctx, analyser, callbacks, audioEl, skipInitialChunkSeconds);
+    if (decodedRam) {
+      this.startAnalysisLoop(ctx, analyser, callbacks, audioEl, skipInitialChunkSeconds, () => {
+        const targetSec = Math.min(decodedRam.durationSeconds, Math.max(lastSentRamSec, audioEl.currentTime));
+        if (targetSec - lastSentRamSec >= 1.5) {
+          const chunk = sliceWavChunkFromRam(decodedRam, lastSentRamSec, targetSec);
+          if (chunk) {
+            lastSentRamSec = targetSec;
+            callbacks.onWavChunk(chunk.wavBase64, chunk.durationSeconds, chunk.metrics);
+          }
+        }
+      });
+    } else {
+      this.startAnalysisLoop(ctx, analyser, callbacks, audioEl, skipInitialChunkSeconds);
+    }
   }
 
   public async startLiveMic(callbacks: StreamCallbacks): Promise<void> {
@@ -282,6 +320,7 @@ export class AudioStreamPipeline {
     callbacks: StreamCallbacks,
     audioEl?: HTMLAudioElement,
     skipInitialChunkSeconds = 0,
+    onCustomChunkFlush?: () => void,
   ): void {
     const timeData = new Float32Array(analyser.fftSize);
     const freqData = new Uint8Array(analyser.frequencyBinCount);
@@ -299,14 +338,13 @@ export class AudioStreamPipeline {
       const resampled = resampleTo16k(timeData, inputRate);
       const now = performance.now();
       if (now >= nextSamplePushMs) {
-        // Advance by exact frame duration without drift so no speech slices are skipped
         nextSamplePushMs = Math.max(now - frameDurationMs, nextSamplePushMs + frameDurationMs);
         this.ringBuffer.push(resampled);
-        // If opening slice [0..skipInitialChunkSeconds] was already sent to Gemini,
-        // wait until playback passes that mark before buffering the next Gemini chunk.
-        const currentAudioTime = audioEl ? audioEl.currentTime : Infinity;
-        if (currentAudioTime >= skipInitialChunkSeconds) {
-          this.recentChunkSamples.push(new Float32Array(resampled));
+        if (!onCustomChunkFlush) {
+          const currentAudioTime = audioEl ? audioEl.currentTime : Infinity;
+          if (currentAudioTime >= skipInitialChunkSeconds) {
+            this.recentChunkSamples.push(new Float32Array(resampled));
+          }
         }
       }
 
@@ -318,17 +356,16 @@ export class AudioStreamPipeline {
     };
     this.rafId = requestAnimationFrame(tick);
 
-    // Chunk timers start NOW (after play resolved); if opening was pre-analyzed,
-    // wait until post-opening audio accumulates before flushing the next chunk.
+    const flush = (): void => {
+      if (onCustomChunkFlush) onCustomChunkFlush();
+      else this.flushPendingChunk(callbacks);
+    };
+
     const initialDelayMs =
-      skipInitialChunkSeconds > 0
-        ? Math.round(skipInitialChunkSeconds * 1000) + FIRST_CHUNK_MS
-        : FIRST_CHUNK_MS;
+      skipInitialChunkSeconds > 0 ? CHUNK_INTERVAL_MS : FIRST_CHUNK_MS;
     this.firstChunkTimerId = window.setTimeout(() => {
-      this.flushPendingChunk(callbacks);
-      this.chunkTimerId = window.setInterval(() => {
-        this.flushPendingChunk(callbacks);
-      }, CHUNK_INTERVAL_MS);
+      flush();
+      this.chunkTimerId = window.setInterval(flush, CHUNK_INTERVAL_MS);
     }, initialDelayMs);
   }
 

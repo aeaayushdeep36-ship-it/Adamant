@@ -5,7 +5,12 @@ import { PrivacyTab, type PrivacyStreamMode } from './components/PrivacyTab';
 import { ProfilePage } from './components/ProfilePage';
 import { VaultTab, type FamilyVault } from './components/VaultTab';
 import { type AcousticMetrics } from './lib/acousticAnalyzer';
-import { AudioStreamPipeline, extractOpeningWavChunk } from './lib/audioStreamPipeline';
+import {
+  AudioStreamPipeline,
+  decodeAudioInRam,
+  sliceWavChunkFromRam,
+  type DecodedAudioRam,
+} from './lib/audioStreamPipeline';
 import {
   createInitialBayesianState,
   updateBayesianRisk,
@@ -684,15 +689,17 @@ export default function App() {
     setAnalysisSource(canCallAudioGemini ? 'gemini-flash-lite' : 'local-fallback');
 
     let preAnalyzedSec = 0;
+    let decodedRam: DecodedAudioRam | null = null;
     if (canCallAudioGemini) {
       setIsAudioPreparing(true);
       const prepController = new AbortController();
       fetchAbortRef.current = prepController;
-      const opening = await Promise.race([
-        extractOpeningWavChunk(audioUrl, 2.8, prepController.signal),
+      decodedRam = await Promise.race([
+        decodeAudioInRam(audioUrl, prepController.signal),
         new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 2500)),
       ]);
       if (mySession !== sessionTokenRef.current) return;
+      const opening = decodedRam ? sliceWavChunkFromRam(decodedRam, 0, 2.5) : null;
       if (opening) {
         preAnalyzedSec = opening.durationSeconds;
         await Promise.race([
@@ -745,7 +752,7 @@ export default function App() {
         showToast(`Audio playback blocked: ${msg}`);
         stopAll();
       },
-    }, preAnalyzedSec);
+    }, { skipInitialChunkSeconds: preAnalyzedSec, decodedRam });
   };
 
   const runScenario = (scenarioId: string): void => {

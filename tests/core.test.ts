@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioRingBuffer, analyzeAcousticChunk } from '../frontend/src/lib/acousticAnalyzer';
-import { encodePcmToWavBase64, resampleTo16k } from '../frontend/src/lib/audioStreamPipeline';
+import { encodePcmToWavBase64, resampleTo16k, sliceWavChunkFromRam } from '../frontend/src/lib/audioStreamPipeline';
 import {
   createInitialBayesianState,
   updateBayesianRisk,
@@ -129,6 +129,12 @@ describe('audioStreamPipeline WAV encoder & resampler', () => {
     expect(bin.startsWith('RIFF')).toBe(true);
     expect(bin.slice(8, 12)).toBe('WAVE');
     expect(bin.length).toBe(44 + 1600 * 2);
+
+    const decoded = { pcm16k: new Float32Array(16000 * 5).fill(0.25), durationSeconds: 5 };
+    const chunk = sliceWavChunkFromRam(decoded, 2.5, 5.0);
+    expect(chunk).not.toBeNull();
+    expect(chunk!.durationSeconds).toBeCloseTo(2.5, 2);
+    expect(atob(chunk!.wavBase64).length).toBe(44 + 40000 * 2);
   });
 });
 
