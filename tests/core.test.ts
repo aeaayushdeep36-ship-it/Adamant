@@ -637,4 +637,85 @@ describe('Cloudflare Worker contract & Gemini 3.5 Flash-Lite integration', () =>
     expect(capturedBody).toContain('[REDACTED_OTP]');
     expect(capturedBody).toContain('[REDACTED_PHONE]');
   });
+
+  it('never collides in edgeCache for same-length WAVs with identical silent openings', async () => {
+    const cacheStore = new Map<string, Response>();
+    vi.stubGlobal('caches', {
+      default: {
+        match: async (req: Request) => cacheStore.get(req.url)?.clone(),
+        put: async (req: Request, res: Response) => {
+          cacheStore.set(req.url, res.clone());
+        },
+      },
+    });
+
+    const makeWavWithSilentIntro = (tailVal: number): string => {
+      const samples = new Float32Array(44800); // 2.8s @ 16kHz
+      // First 0.2s silent (3200 samples), rest differs
+      for (let i = 3200; i < samples.length; i += 1) samples[i] = tailVal;
+      return encodePcmToWavBase64(samples, 16000);
+    };
+
+    const wavA = makeWavWithSilentIntro(0.2);
+    const wavB = makeWavWithSilentIntro(0.6);
+    expect(wavA.length).toBe(wavB.length);
+    expect(wavA.slice(0, 4096)).toBe(wavB.slice(0, 4096));
+
+    let callNum = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        callNum += 1;
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [
+                    {
+                      text: JSON.stringify({
+                        transcript: callNum === 1 ? 'Call A transcript' : 'Call B transcript',
+                        detectedLanguage: 'en',
+                        scamVerdict: 'SCAM',
+                        scamCategory: 'DIGITAL_ARREST',
+                        callerType: 'HUMAN_SCAMMER',
+                        scores: { authority: 80, urgency: 80, isolation: 60, extraction: 80, fear: 70, paralinguisticAnomaly: 20 },
+                        flaggedPhrases: [],
+                        explanation: 'Test.',
+                      }),
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }),
+    );
+
+    const resA = await worker.fetch(
+      new Request('https://worker.test/api/analyze-audio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioBase64: wavA, mimeType: 'audio/wav' }),
+      }),
+      { GEMINI_API_KEY: 'test-key' },
+    );
+    const resB = await worker.fetch(
+      new Request('https://worker.test/api/analyze-audio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audioBase64: wavB, mimeType: 'audio/wav' }),
+      }),
+      { GEMINI_API_KEY: 'test-key' },
+    );
+
+    const bodyA = (await resA.json()) as { transcript: string; cached: boolean };
+    const bodyB = (await resB.json()) as { transcript: string; cached: boolean };
+    expect(bodyA.transcript).toBe('Call A transcript');
+    expect(bodyB.transcript).toBe('Call B transcript');
+    expect(bodyB.cached).toBe(false);
+    expect(callNum).toBe(2);
+  });
 });

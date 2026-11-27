@@ -388,7 +388,7 @@ async function handleAnalyzeAudio(
   if (edgeCache) {
     const acBucket = acousticScore !== undefined ? Math.round(acousticScore / 15) : 'na';
     const digest = await sha256Hex(
-      `${model}::audio::${body.audioBase64.slice(0, 4096)}::${body.audioBase64.length}::${priorContext}::${acBucket}`,
+      `${model}::audio::v2::${body.audioBase64}::${priorContext}::${acBucket}`,
     );
     cacheKey = new Request(`https://adamant-cache.internal/${digest}`, { method: 'GET' });
     const cached = await edgeCache.match(cacheKey);

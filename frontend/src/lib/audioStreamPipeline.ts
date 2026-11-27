@@ -283,6 +283,8 @@ export class AudioStreamPipeline {
     const timeData = new Float32Array(analyser.fftSize);
     const freqData = new Uint8Array(analyser.frequencyBinCount);
     const inputRate = ctx.sampleRate;
+    const frameDurationMs = (analyser.fftSize / inputRate) * 1000;
+    let lastSamplePushMs = 0;
 
     // Send an immediate first frame with silence so the oscilloscope shows baseline INSTANTLY
     callbacks.onFrame(new Float32Array(analyser.fftSize), new Uint8Array(analyser.frequencyBinCount), analyzeAcousticChunk(new Float32Array(analyser.fftSize)), 0);
@@ -292,10 +294,12 @@ export class AudioStreamPipeline {
       analyser.getByteFrequencyData(freqData);
 
       const resampled = resampleTo16k(timeData, inputRate);
-      // Push frame slice (~128ms or frame size) without overfilling
-      const stepSlice = resampled.subarray(0, Math.min(resampled.length, 512));
-      this.ringBuffer.push(stepSlice);
-      this.recentChunkSamples.push(new Float32Array(stepSlice));
+      const now = performance.now();
+      if (now - lastSamplePushMs >= frameDurationMs * 0.92) {
+        lastSamplePushMs = now;
+        this.ringBuffer.push(resampled);
+        this.recentChunkSamples.push(new Float32Array(resampled));
+      }
 
       const metrics = analyzeAcousticChunk(resampled, freqData);
       this.lastMetrics = metrics;
