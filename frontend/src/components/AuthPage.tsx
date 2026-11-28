@@ -2,29 +2,45 @@ import React from 'react';
 
 interface AuthPageProps {
   authMode: 'signin' | 'signup';
+  firstName: string;
+  lastName: string;
+  mobileNumber: string;
   authEmail: string;
   authPassword: string;
+  confirmPassword: string;
   authError: string | null;
   authBusy: boolean;
   onBack: () => void;
   onGoogleSignIn: () => void;
   onEmailAuth: (e: React.FormEvent) => void;
+  onChangeFirstName: (val: string) => void;
+  onChangeLastName: (val: string) => void;
+  onChangeMobileNumber: (val: string) => void;
   onChangeEmail: (val: string) => void;
   onChangePassword: (val: string) => void;
+  onChangeConfirmPassword: (val: string) => void;
   onToggleMode: () => void;
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({
   authMode,
+  firstName,
+  lastName,
+  mobileNumber,
   authEmail,
   authPassword,
+  confirmPassword,
   authError,
   authBusy,
   onBack,
   onGoogleSignIn,
   onEmailAuth,
+  onChangeFirstName,
+  onChangeLastName,
+  onChangeMobileNumber,
   onChangeEmail,
   onChangePassword,
+  onChangeConfirmPassword,
   onToggleMode,
 }) => (
   <main key="auth" className="page-shell page-enter" role="main">
@@ -94,6 +110,49 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
             <form onSubmit={onEmailAuth}>
               <div className="vault-fields" style={{ marginTop: 0 }}>
+                {authMode === 'signup' && (
+                  <>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                      <div className="vault-field">
+                        <label htmlFor="auth-first-name">First Name</label>
+                        <input
+                          id="auth-first-name"
+                          type="text"
+                          value={firstName}
+                          onChange={(e) => onChangeFirstName(e.target.value)}
+                          placeholder="First name"
+                          autoComplete="given-name"
+                          required
+                        />
+                      </div>
+                      <div className="vault-field">
+                        <label htmlFor="auth-last-name">Last Name</label>
+                        <input
+                          id="auth-last-name"
+                          type="text"
+                          value={lastName}
+                          onChange={(e) => onChangeLastName(e.target.value)}
+                          placeholder="Last name"
+                          autoComplete="family-name"
+                          required
+                        />
+                      </div>
+                    </div>
+                    <div className="vault-field">
+                      <label htmlFor="auth-mobile">Mobile Number</label>
+                      <input
+                        id="auth-mobile"
+                        type="tel"
+                        value={mobileNumber}
+                        onChange={(e) => onChangeMobileNumber(e.target.value)}
+                        placeholder="+91 98765 43210"
+                        autoComplete="tel"
+                        required
+                      />
+                    </div>
+                  </>
+                )}
+
                 <div className="vault-field">
                   <label htmlFor="auth-email">Email</label>
                   <input
@@ -101,7 +160,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     type="email"
                     value={authEmail}
                     onChange={(e) => onChangeEmail(e.target.value)}
-                    placeholder="you@example.com"
+                    placeholder="you@gmail.com"
                     autoComplete="email"
                     required
                   />
@@ -118,6 +177,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     required
                   />
                 </div>
+
+                {authMode === 'signup' && (
+                  <div className="vault-field">
+                    <label htmlFor="auth-confirm-password">Re-enter Password</label>
+                    <input
+                      id="auth-confirm-password"
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => onChangeConfirmPassword(e.target.value)}
+                      placeholder="Re-enter password"
+                      autoComplete="new-password"
+                      required
+                    />
+                  </div>
+                )}
               </div>
 
               {authError && (

@@ -109,7 +109,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                   <div className="profile-name">
                     {authUser.displayName || authUser.email?.split('@')[0] || 'Verified User'}
                   </div>
-                  <div className="profile-email">{authUser.email || 'Verified account'}</div>
+                  <div className="profile-email">
+                    {authUser.email || 'Verified account'}
+                    {authUser.phoneNumber ? ` · ${authUser.phoneNumber}` : ''}
+                  </div>
                   <span className="profile-meta-pill">{authUser.providerLabel}</span>
                 </div>
               </div>

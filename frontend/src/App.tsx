@@ -135,8 +135,12 @@ export default function App() {
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const loggedSessionRef = useRef<boolean>(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [authFirstName, setAuthFirstName] = useState('');
+  const [authLastName, setAuthLastName] = useState('');
+  const [authMobile, setAuthMobile] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
+  const [authConfirmPassword, setAuthConfirmPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
 
@@ -275,18 +279,40 @@ export default function App() {
       setAuthError('Enter a valid email and a password of at least 6 characters.');
       return;
     }
+    if (authMode === 'signup') {
+      if (!authFirstName.trim() || !authLastName.trim()) {
+        setAuthError('Please enter both your first name and last name.');
+        return;
+      }
+      if (!authMobile.trim()) {
+        setAuthError('Please enter your mobile number.');
+        return;
+      }
+      if (authPassword !== authConfirmPassword) {
+        setAuthError('Passwords do not match. Please re-enter the exact same password.');
+        return;
+      }
+    }
     setAuthBusy(true);
     try {
       const user =
         authMode === 'signin'
           ? await signInWithEmail(authEmail, authPassword)
-          : await signUpWithEmail(authEmail, authPassword);
+          : await signUpWithEmail(authEmail, authPassword, {
+              firstName: authFirstName,
+              lastName: authLastName,
+              mobileNumber: authMobile,
+            });
       navigateTo('monitor');
       setAuthPassword('');
+      setAuthConfirmPassword('');
+      setAuthFirstName('');
+      setAuthLastName('');
+      setAuthMobile('');
       showToast(
         authMode === 'signup'
-          ? `Account created for ${user.email || 'User'}. Verification email sent.`
-          : `Signed in as ${user.email || 'User'}.`,
+          ? `Account created for ${user.displayName || user.email || 'User'}. Verification email sent.`
+          : `Signed in as ${user.displayName || user.email || 'User'}.`,
       );
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Authentication failed.');
@@ -1142,17 +1168,26 @@ export default function App() {
       {activeTab === 'auth' && (
         <AuthPage
           authMode={authMode}
+          firstName={authFirstName}
+          lastName={authLastName}
+          mobileNumber={authMobile}
           authEmail={authEmail}
           authPassword={authPassword}
+          confirmPassword={authConfirmPassword}
           authError={authError}
           authBusy={authBusy}
           onBack={handleBackToMonitor}
           onGoogleSignIn={() => void handleGoogleSignIn()}
           onEmailAuth={(e) => void handleEmailAuth(e)}
+          onChangeFirstName={setAuthFirstName}
+          onChangeLastName={setAuthLastName}
+          onChangeMobileNumber={setAuthMobile}
           onChangeEmail={setAuthEmail}
           onChangePassword={setAuthPassword}
+          onChangeConfirmPassword={setAuthConfirmPassword}
           onToggleMode={() => {
             setAuthError(null);
+            setAuthConfirmPassword('');
             setAuthMode((m) => (m === 'signin' ? 'signup' : 'signin'));
           }}
         />

@@ -21,10 +21,11 @@ import {
   signInWithPopup,
   signOut,
   updatePassword,
+  updateProfile,
   type Auth,
   type User,
 } from 'firebase/auth';
-import { validateNonTempEmail } from './emailValidation';
+import { validateMobileNumber, validateNonTempEmail } from './emailValidation';
 import {
   addDoc,
   collection,
@@ -68,6 +69,7 @@ export interface AuthUserSummary {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
+  phoneNumber: string | null;
   providerId: 'google.com' | 'password';
   providerLabel: string;
 }
@@ -104,6 +106,14 @@ function getFirebaseClients(): { auth: Auth; db: Firestore } | null {
   return { auth: cachedAuth, db: cachedDb };
 }
 
+function getSavedPhone(uid: string): string | null {
+  try {
+    return localStorage.getItem(`adamant_user_phone_${uid}`);
+  } catch {
+    return null;
+  }
+}
+
 function toSummary(user: User | null): AuthUserSummary | null {
   if (!user) return null;
   const providerId = user.providerData[0]?.providerId === 'google.com' ? 'google.com' : 'password';
@@ -112,6 +122,7 @@ function toSummary(user: User | null): AuthUserSummary | null {
     email: user.email,
     displayName: user.displayName,
     photoURL: user.photoURL,
+    phoneNumber: user.phoneNumber || getSavedPhone(user.uid),
     providerId,
     providerLabel:
       providerId === 'google.com'
@@ -209,13 +220,26 @@ export async function signInWithEmail(
 export async function signUpWithEmail(
   email: string,
   password: string,
+  profile?: { firstName: string; lastName: string; mobileNumber: string },
 ): Promise<AuthUserSummary> {
   const check = validateNonTempEmail(email);
   if (!check.valid) throw new Error(check.error);
+  const first = profile?.firstName.trim() || '';
+  const last = profile?.lastName.trim() || '';
+  if (!first || !last) {
+    throw new Error('Please enter both your first name and last name.');
+  }
+  const phoneCheck = validateMobileNumber(profile?.mobileNumber || '');
+  if (!phoneCheck.valid) throw new Error(phoneCheck.error);
+
   const clients = getFirebaseClients();
   if (!clients) throw new Error('Firebase is not configured.');
   try {
     const cred = await createUserWithEmailAndPassword(clients.auth, check.normalized, password);
+    await updateProfile(cred.user, { displayName: `${first} ${last}` }).catch(() => undefined);
+    try {
+      localStorage.setItem(`adamant_user_phone_${cred.user.uid}`, phoneCheck.normalized);
+    } catch { /* private browsing */ }
     await sendEmailVerification(cred.user).catch(() => undefined);
     return toSummary(cred.user)!;
   } catch (err) {

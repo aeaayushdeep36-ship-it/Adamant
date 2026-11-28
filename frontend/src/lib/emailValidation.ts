@@ -94,3 +94,20 @@ export function validateNonTempEmail(rawEmail: string): EmailValidationResult {
 
   return { valid: true, normalized };
 }
+
+export function validateMobileNumber(rawPhone: string): {
+  valid: boolean;
+  normalized: string;
+  error?: string;
+} {
+  const trimmed = rawPhone.trim();
+  const digits = trimmed.replace(/[\s()-]/g, '');
+  if (!/^\+?\d{10,15}$/.test(digits)) {
+    return {
+      valid: false,
+      normalized: trimmed,
+      error: 'Please enter a valid 10-to-15 digit mobile number (e.g. +91 98765 43210).',
+    };
+  }
+  return { valid: true, normalized: trimmed };
+}

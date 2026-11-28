@@ -7,7 +7,7 @@ import {
 } from '../frontend/src/lib/bayesianRiskEngine';
 import { smoothAcousticScore } from '../frontend/src/lib/fusionEngine';
 import { runLocalPreFilter, shouldCallGeminiApi } from '../frontend/src/lib/localPreFilter';
-import { validateNonTempEmail } from '../frontend/src/lib/emailValidation';
+import { validateMobileNumber, validateNonTempEmail } from '../frontend/src/lib/emailValidation';
 import { scrubPII } from '../frontend/src/lib/piiScrubber';
 import { appendTranscriptClean } from '../frontend/src/lib/transcriptMerge';
 import worker from '../worker/src/index';
@@ -763,5 +763,12 @@ describe('emailValidation', () => {
     expect(validateNonTempEmail('user@tempmail.com').valid).toBe(false);
     expect(validateNonTempEmail('demo@yopmail.com').valid).toBe(false);
     expect(validateNonTempEmail('sub@sub.guerrillamail.com').valid).toBe(false);
+  });
+
+  it('validates mobile numbers (10-15 digits)', () => {
+    expect(validateMobileNumber('+91 98765 43210').valid).toBe(true);
+    expect(validateMobileNumber('9876543210').valid).toBe(true);
+    expect(validateMobileNumber('12345').valid).toBe(false);
+    expect(validateMobileNumber('abc-def').valid).toBe(false);
   });
 });
