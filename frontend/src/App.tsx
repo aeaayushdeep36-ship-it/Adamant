@@ -21,6 +21,7 @@ import {
   type SixVectorScores,
 } from './lib/bayesianRiskEngine';
 import {
+  changeUserPassword,
   deleteVaultFromFirestore,
   fetchUserIncidentsFromFirestore,
   loadVaultFromFirestore,
@@ -1165,6 +1166,10 @@ export default function App() {
           onBack={handleBackToMonitor}
           onGoToSignIn={() => navigateTo('auth')}
           onSignOut={() => void handleSignOut()}
+          onChangePassword={async (currPw, nextPw) => {
+            await changeUserPassword(currPw, nextPw);
+            showToast('Password updated successfully.');
+          }}
         />
       )}
 

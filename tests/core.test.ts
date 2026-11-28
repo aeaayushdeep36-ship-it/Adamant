@@ -7,6 +7,7 @@ import {
 } from '../frontend/src/lib/bayesianRiskEngine';
 import { smoothAcousticScore } from '../frontend/src/lib/fusionEngine';
 import { runLocalPreFilter, shouldCallGeminiApi } from '../frontend/src/lib/localPreFilter';
+import { validateNonTempEmail } from '../frontend/src/lib/emailValidation';
 import { scrubPII } from '../frontend/src/lib/piiScrubber';
 import { appendTranscriptClean } from '../frontend/src/lib/transcriptMerge';
 import worker from '../worker/src/index';
@@ -749,5 +750,18 @@ describe('transcriptMerge deduplication', () => {
         'A parcel linked to your Aadhaar was seized.',
       ),
     ).toBe('This is Inspector Rao from CBI Cyber Cell. A parcel linked to your Aadhaar was seized.');
+  });
+});
+
+describe('emailValidation', () => {
+  it('accepts real email domains and blocks invalid or temporary/disposable email domains', () => {
+    expect(validateNonTempEmail('user@gmail.com').valid).toBe(true);
+    expect(validateNonTempEmail('aayush.deep@outlook.com').valid).toBe(true);
+
+    expect(validateNonTempEmail('not-an-email').valid).toBe(false);
+    expect(validateNonTempEmail('test@mailinator.com').valid).toBe(false);
+    expect(validateNonTempEmail('user@tempmail.com').valid).toBe(false);
+    expect(validateNonTempEmail('demo@yopmail.com').valid).toBe(false);
+    expect(validateNonTempEmail('sub@sub.guerrillamail.com').valid).toBe(false);
   });
 });

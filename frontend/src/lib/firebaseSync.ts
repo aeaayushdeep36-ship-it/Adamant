@@ -11,16 +11,20 @@
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   createUserWithEmailAndPassword,
+  EmailAuthProvider,
   getAuth,
   GoogleAuthProvider,
   onAuthStateChanged,
+  reauthenticateWithCredential,
   sendEmailVerification,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   type Auth,
   type User,
 } from 'firebase/auth';
+import { validateNonTempEmail } from './emailValidation';
 import {
   addDoc,
   collection,
@@ -64,6 +68,7 @@ export interface AuthUserSummary {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
+  providerId: 'google.com' | 'password';
   providerLabel: string;
 }
 
@@ -101,12 +106,13 @@ function getFirebaseClients(): { auth: Auth; db: Firestore } | null {
 
 function toSummary(user: User | null): AuthUserSummary | null {
   if (!user) return null;
-  const providerId = user.providerData[0]?.providerId || 'password';
+  const providerId = user.providerData[0]?.providerId === 'google.com' ? 'google.com' : 'password';
   return {
     uid: user.uid,
     email: user.email,
     displayName: user.displayName,
     photoURL: user.photoURL,
+    providerId,
     providerLabel:
       providerId === 'google.com'
         ? 'Google Verified'
@@ -114,6 +120,52 @@ function toSummary(user: User | null): AuthUserSummary | null {
           ? 'Email Verified'
           : 'Email Unverified',
   };
+}
+
+function mapFirebaseAuthError(
+  err: unknown,
+  context: 'signin' | 'signup' | 'password-change',
+): Error {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+
+  if (code === 'auth/user-not-found') {
+    return new Error('No account found for this email. Please create an account first.');
+  }
+  if (code === 'auth/wrong-password') {
+    return new Error(
+      context === 'password-change'
+        ? 'Current password is incorrect.'
+        : 'Incorrect password. Please check your password and try again.',
+    );
+  }
+  if (code === 'auth/invalid-credential') {
+    return new Error(
+      context === 'password-change'
+        ? 'Current password is incorrect.'
+        : 'Incorrect password or no account exists for this email. Create an account first if you are new.',
+    );
+  }
+  if (code === 'auth/email-already-in-use') {
+    return new Error(
+      'An account already exists for this email. Each email has one password — please sign in instead.',
+    );
+  }
+  if (code === 'auth/weak-password') {
+    return new Error('Password is too weak. Use at least 6 characters.');
+  }
+  if (code === 'auth/invalid-email') {
+    return new Error('Please enter a valid email address.');
+  }
+  if (code === 'auth/too-many-requests') {
+    return new Error('Too many failed attempts. Please wait a moment and try again.');
+  }
+  if (code === 'auth/requires-recent-login') {
+    return new Error('Please sign out and sign in again before changing your password.');
+  }
+  return err instanceof Error ? err : new Error('Authentication failed.');
 }
 
 export function subscribeAuthState(
@@ -142,21 +194,57 @@ export async function signInWithEmail(
   email: string,
   password: string,
 ): Promise<AuthUserSummary> {
+  const check = validateNonTempEmail(email);
+  if (!check.valid) throw new Error(check.error);
   const clients = getFirebaseClients();
   if (!clients) throw new Error('Firebase is not configured.');
-  const cred = await signInWithEmailAndPassword(clients.auth, email.trim(), password);
-  return toSummary(cred.user)!;
+  try {
+    const cred = await signInWithEmailAndPassword(clients.auth, check.normalized, password);
+    return toSummary(cred.user)!;
+  } catch (err) {
+    throw mapFirebaseAuthError(err, 'signin');
+  }
 }
 
 export async function signUpWithEmail(
   email: string,
   password: string,
 ): Promise<AuthUserSummary> {
+  const check = validateNonTempEmail(email);
+  if (!check.valid) throw new Error(check.error);
   const clients = getFirebaseClients();
   if (!clients) throw new Error('Firebase is not configured.');
-  const cred = await createUserWithEmailAndPassword(clients.auth, email.trim(), password);
-  await sendEmailVerification(cred.user).catch(() => undefined);
-  return toSummary(cred.user)!;
+  try {
+    const cred = await createUserWithEmailAndPassword(clients.auth, check.normalized, password);
+    await sendEmailVerification(cred.user).catch(() => undefined);
+    return toSummary(cred.user)!;
+  } catch (err) {
+    throw mapFirebaseAuthError(err, 'signup');
+  }
+}
+
+export async function changeUserPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const clients = getFirebaseClients();
+  const user = clients?.auth.currentUser;
+  if (!clients || !user || !user.email) {
+    throw new Error('You must be signed in with an email account to change your password.');
+  }
+  if (newPassword.length < 6) {
+    throw new Error('New password must be at least 6 characters.');
+  }
+  if (newPassword === currentPassword) {
+    throw new Error('New password must be different from your current password.');
+  }
+  try {
+    const cred = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, cred);
+    await updatePassword(user, newPassword);
+  } catch (err) {
+    throw mapFirebaseAuthError(err, 'password-change');
+  }
 }
 
 export async function signOutUser(): Promise<void> {
