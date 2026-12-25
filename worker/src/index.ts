@@ -583,6 +583,19 @@ export default {
       return jsonResponse({ error: 'Invalid JSON body' }, 400, headers);
     }
 
+    // Privacy invariant for the text-only endpoint: this route MUST NOT accept
+    // audio. If a client tries to smuggle an audio payload here we reject the
+    // request outright rather than silently ignoring the field, so a bug in the
+    // frontend can never turn "strict, 0 bytes of audio" into a lie.
+    const rawBodyKeys = Object.keys(body as unknown as Record<string, unknown>);
+    if (rawBodyKeys.some((k) => k.toLowerCase().includes('audio'))) {
+      return jsonResponse(
+        { error: '/api/analyze is text-only; use /api/analyze-audio for multimodal requests' },
+        400,
+        headers,
+      );
+    }
+
     if (typeof body.redactedTranscript !== 'string' || body.redactedTranscript.trim().length === 0) {
       return jsonResponse({ error: 'redactedTranscript is required' }, 400, headers);
     }

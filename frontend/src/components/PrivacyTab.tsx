@@ -9,6 +9,7 @@ interface PrivacyTabProps {
   redactionCount: number;
   privacyMode: PrivacyStreamMode;
   simulateRateLimit: boolean;
+  acousticScore: number;
   onExportReport: () => void;
   onChangePrivacyMode: (next: PrivacyStreamMode) => void;
   onChangeSimulateRateLimit: (next: boolean) => void;
@@ -20,11 +21,13 @@ export const PrivacyTab: React.FC<PrivacyTabProps> = ({
   redactionCount,
   privacyMode,
   simulateRateLimit,
+  acousticScore,
   onExportReport,
   onChangePrivacyMode,
   onChangeSimulateRateLimit,
-}) => (
-  <main key="privacy" className="page-shell page-enter" role="main">
+}) => {
+  return (
+    <main key="privacy" className="page-shell page-enter" role="main">
     <div className="privacy-grid">
       <div className="obs-panel privacy-panel">
         <div className="panel-header">
@@ -46,35 +49,64 @@ export const PrivacyTab: React.FC<PrivacyTabProps> = ({
       <div className="obs-panel privacy-panel">
         <div className="panel-header">
           <span className="panel-title">Redacted Edge Payload</span>
-          <span className="btn-ghost-sm" style={{ cursor: 'default' }}>Gemini Flash-Lite</span>
+          <span className="btn-ghost-sm" style={{ cursor: 'default' }}>
+            {privacyMode === 'strict-text-only' ? 'Text Only · No Audio' : 'Audio + Text'}
+          </span>
         </div>
         <div className="payload-body">
           {'{'}
           {'\n  '}
-          <span style={{ color: 'var(--ink-secondary)' }}>&quot;streamMode&quot;</span>
+          <span style={{ color: 'var(--ink-secondary)' }}>"endpoint"</span>
           {': '}
-          <span style={{ color: 'var(--ink-secondary)' }}>&quot;{privacyMode}&quot;</span>
+          <span style={{ color: 'var(--ink-secondary)' }}>
+            "
+            {privacyMode === 'strict-text-only' ? '/api/analyze' : '/api/analyze-audio'}
+            "
+          </span>
           {',\n  '}
-          <span style={{ color: 'var(--ink-secondary)' }}>&quot;audioBytesStored&quot;</span>
-          {': 0,\n  '}
-          <span style={{ color: 'var(--ink-secondary)' }}>&quot;model&quot;</span>
+          {privacyMode === 'ephemeral-audio' && (
+            <>
+              <span style={{ color: 'var(--ink-secondary)' }}>"audioBase64"</span>
+              {': '}
+              <span style={{ color: 'var(--ink-secondary)' }}>
+                "2.8 s · 16 kHz mono WAV · base64 · never stored"
+              </span>
+              {',\n  '}
+            </>
+          )}
+          <span style={{ color: 'var(--ink-secondary)' }}>"acousticScore"</span>
           {': '}
-          <span style={{ color: 'var(--ink-secondary)' }}>&quot;gemini-3.5-flash-lite&quot;</span>
+          <span style={{ color: 'var(--ink-secondary)' }}>{acousticScore}</span>
           {',\n  '}
-          <span style={{ color: 'var(--ink-secondary)' }}>&quot;transcript&quot;</span>
+          <span style={{ color: 'var(--ink-secondary)' }}>"model"</span>
           {': '}
-          <span style={{ color: 'var(--ink-secondary)' }}>&quot;</span>
+          <span style={{ color: 'var(--ink-secondary)' }}>"gemini-3.5-flash-lite"</span>
+          {',\n  '}
+          <span style={{ color: 'var(--ink-secondary)' }}>"redactedTranscript"</span>
+          {': '}
+          <span style={{ color: 'var(--ink-secondary)' }}>"</span>
           {renderRedactedText(redactedText, 'tag')}
-          <span style={{ color: 'var(--ink-secondary)' }}>&quot;</span>
+          <span style={{ color: 'var(--ink-secondary)' }}>"</span>
+          {',\n  '}
+          <span style={{ color: 'var(--ink-secondary)' }}>"audioBytesStored"</span>
+          {': 0'}
           {'\n}'}
         </div>
-        <div className="privacy-footer">Edge payload</div>
+        <div className="privacy-footer">
+          {privacyMode === 'strict-text-only'
+            ? 'Text-only payload · zero bytes of audio leave the device'
+            : 'Ephemeral audio payload · streamed for analysis, never persisted'}
+        </div>
       </div>
     </div>
 
     <div className="privacy-status-row">
       <span className="privacy-status-text">
-        {redactionCount} PII Items Scrubbed · 0 Bytes Stored · Edge Cache Ready
+        {redactionCount} PII Items Scrubbed · 0 Bytes Stored ·{' '}
+        {privacyMode === 'strict-text-only'
+          ? '0 B Audio Uploaded'
+          : 'Audio streamed, never persisted'}{' '}
+        · Edge Cache Ready
       </span>
       <div style={{ display: 'flex', alignItems: 'center', gap: 18, flexWrap: 'wrap' }}>
         <button type="button" className="btn-ghost-sm" onClick={onExportReport}>
@@ -109,4 +141,5 @@ export const PrivacyTab: React.FC<PrivacyTabProps> = ({
       </div>
     </div>
   </main>
-);
+  );
+};

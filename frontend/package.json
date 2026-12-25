@@ -7,14 +7,20 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run ../tests/core.test.ts"
+    "test": "vitest run ../tests/core.test.ts",
+    "test:benchmark": "vitest run ../tests/benchmark.test.ts",
+    "test:all": "vitest run ../tests",
+    "benchmark": "node --experimental-strip-types ../bench/run.ts",
+    "benchmark:acoustic": "node --experimental-strip-types ../bench/tools/measureAcoustic.ts"
   },
   "dependencies": {
     "firebase": "^13.4.0",
+    "peerjs": "^1.5.5",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@types/peerjs": "^0.0.30",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.3",

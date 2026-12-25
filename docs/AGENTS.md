@@ -8,10 +8,10 @@ Adamant uses a **coordinated 3-stage hybrid AI pipeline** rather than a single m
 
 | Component | Runtime Location | Model / Engine | Role |
 | :--- | :--- | :--- | :--- |
-| **Acoustic Artifact Agent** | Browser (Client RAM) | Web Audio DSP (spectral flatness, pitch-jitter variance, high-frequency vocoder rolloff) + optional `onnxruntime-web` hook for [`ai8shiro/deepfake-audio-wav2vec2-ONNX`](https://huggingface.co/ai8shiro/deepfake-audio-wav2vec2-ONNX/blob/main/README.md) | Scores acoustic synthetic-speech likelihood (`0–100`) on rolling 3–5s 16 kHz PCM windows without uploading audio. |
+| **Acoustic Artifact Agent** | Browser (Client RAM) | Hand-written Web Audio DSP — zero-crossing-rate stability, NACF pitch jitter, silence-boundary energy step, spectral flatness, high-frequency rolloff, over a 256-point Radix-2 FFT. **No ML runtime, no `onnxruntime-web` dependency.** | Scores acoustic synthetic-speech likelihood (`0–100`) on rolling 3–5s 16 kHz PCM windows without uploading audio. |
 | **Local Pre-Filter & PII Scrubber** | Browser (Client RAM) | Deterministic regex + weighted lexical risk heuristics + Web Speech API / [`transformers.js`](https://github.com/huggingface/transformers.js/) Whisper | Transcribes locally, strips all PII, computes instant baseline behavioral risk (`< 10ms`), and decides whether to wake the edge LLM. |
 | **Behavioral Risk Analyst Agent** | Cloudflare Worker → Google AI Studio | **Gemini Flash-Lite** (`gemini-3.5-flash-lite`, configurable via `GEMINI_MODEL`) | Evaluates the **PII-redacted** transcript window for nuanced social-engineering manipulation across 4 scored dimensions + a calm 1-sentence explanation. |
-| **Corroborated Fusion Arbiter** | Browser (Client RAM) | Deterministic state machine (`fusionEngine.ts`) | Combines Acoustic + Behavioral scores with hard safety invariants (never Red Alert on acoustic alone; non-blocking Safe-Word trigger). |
+| **Corroborated Fusion Arbiter** | Browser (Client RAM) | Deterministic Bayesian state machine (`bayesianRiskEngine.ts`) — cumulative log-odds with a forgetting factor and co-occurrence synergy | Combines Acoustic + Behavioral scores with hard safety invariants (never Red Alert on acoustic alone; non-blocking Safe-Word trigger). `fusionEngine.ts` only smooths the acoustic score between frames. |
 
 ---
 

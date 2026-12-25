@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { AuthUserSummary, StoredIncident } from '../lib/firebaseSync';
+import type { LinkedGuardian } from '../lib/guardianLink';
 
 interface ProfilePageProps {
   authUser: AuthUserSummary | null;
@@ -8,6 +9,13 @@ interface ProfilePageProps {
   onBack: () => void;
   onGoToSignIn: () => void;
   onSignOut: () => void;
+  onGeneratePairingCode: () => void;
+  onOpenGuardian: () => void;
+  pairingCode: string | null;
+  linkedGuardians: LinkedGuardian[];
+  sharingWith: string | null;
+  onShareAudio: (guardianUid: string) => void;
+  onUnlinkGuardian: (guardianUid: string) => void;
   onChangePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
@@ -18,6 +26,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
   onBack,
   onGoToSignIn,
   onSignOut,
+  onGeneratePairingCode,
+  onOpenGuardian,
+  pairingCode,
+  linkedGuardians,
+  sharingWith,
+  onShareAudio,
+  onUnlinkGuardian,
   onChangePassword,
 }) => {
   const [currentPw, setCurrentPw] = useState('');
@@ -212,7 +227,75 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
 
             <div className="obs-panel">
               <div className="panel-header">
-                <span className="panel-title">Previous Recordings &amp; Scam Scores</span>
+                <span className="panel-title">Guardian Link</span>
+                <span className="panel-meta">Risk Level Only · Never Audio</span>
+              </div>
+
+              <p className="panel-note">
+                Link a relative so they can see your live risk level and the redacted incident log
+                you choose to share. They never receive audio, and a caregiver alert carries a risk
+                level and a link — never the transcript.
+              </p>
+
+              <div className="verification-actions">
+                <button type="button" className="btn-ivory" onClick={onGeneratePairingCode}>
+                  Generate pairing code
+                </button>
+                <button type="button" className="btn-ghost" onClick={onOpenGuardian}>
+                  Open Guardian view
+                </button>
+              </div>
+
+              {pairingCode && (
+                <div className="guardian-code-display" role="status">
+                  <span className="panel-title">Read this code to your caregiver</span>
+                  <code className="guardian-code-value">{pairingCode}</code>
+                  <span className="panel-meta">Expires in 15 minutes · single use</span>
+                </div>
+              )}
+
+              {linkedGuardians.length > 0 && (
+                <div className="guardian-linked-list">
+                  <span className="panel-title">Linked caregivers</span>
+                  {linkedGuardians.map((guardian) => (
+                    <div key={guardian.guardianUid} className="guardian-linked-row">
+                      <span className="guardian-linked-name">
+                        {guardian.ownerDisplayName || 'Guardian'} · linked{' '}
+                        {guardian.linkedAtLabel}
+                      </span>
+                      <span className="guardian-linked-actions">
+                        <button
+                          type="button"
+                          className="btn-ghost-sm"
+                          onClick={() => onShareAudio(guardian.guardianUid)}
+                          disabled={sharingWith === guardian.guardianUid}
+                        >
+                          {sharingWith === guardian.guardianUid
+                            ? 'Sharing…'
+                            : 'Share call audio'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost-sm"
+                          onClick={() => onUnlinkGuardian(guardian.guardianUid)}
+                        >
+                          Revoke
+                        </button>
+                      </span>
+                    </div>
+                  ))}
+                  <p className="panel-note">
+                    &ldquo;Share call audio&rdquo; opens a one-way WebRTC channel so your caregiver
+                    can hear the call and intervene. Your microphone is published; theirs stays off.
+                    The audio is never recorded or stored.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="obs-panel">
+              <div className="panel-header">
+                <span className="panel-title">Incident Timeline — Redacted Logs Only</span>
                 <span className="panel-meta">0 B Audio Stored · Redacted Logs Only</span>
               </div>
 
@@ -230,8 +313,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     fontSize: 14,
                   }}
                 >
-                  No previous recordings or scam alerts saved yet. Run Upload Audio, Live Mic, or a
-                  scenario while signed in to save redacted incident scores.
+                  No incidents logged yet. Run Upload Audio, Live Mic, or a scenario while signed in
+                  to save redacted incident scores — no audio is ever stored.
                 </div>
               ) : (
                 <div className="incident-list">

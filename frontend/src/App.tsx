@@ -3,15 +3,19 @@ import { AuthPage } from './components/AuthPage';
 import { MonitorTab } from './components/MonitorTab';
 import { PrivacyTab, type PrivacyStreamMode } from './components/PrivacyTab';
 import { ProfilePage } from './components/ProfilePage';
+import { GuardianPage } from './components/GuardianPage';
 import { VaultTab, type FamilyVault } from './components/VaultTab';
 import { type AcousticMetrics } from './lib/acousticAnalyzer';
 import {
   AudioStreamPipeline,
   decodeAudioInRam,
   sliceWavChunkFromRam,
+  type CaptureMode,
   type DecodedAudioRam,
 } from './lib/audioStreamPipeline';
 import {
+  ACKNOWLEDGED_RISK_CAP,
+  CHALLENGE_THRESHOLD,
   createInitialBayesianState,
   updateBayesianRisk,
   type BayesianRiskState,
@@ -36,6 +40,15 @@ import {
   type StoredIncident,
 } from './lib/firebaseSync';
 import { smoothAcousticScore } from './lib/fusionEngine';
+import {
+  createPairingCode,
+  fetchLinkedGuardians,
+  publishLiveStatus,
+  unlinkGuardian,
+  type LinkedGuardian,
+} from './lib/guardianLink';
+import { buildChallengeAlert, readCaregiverAlertConfig, sendCaregiverAlert } from './lib/caregiverAlert';
+import { publishAudioToGuardian } from './lib/guardianAudioLink';
 import { LiveTranscriber } from './lib/liveTranscriber';
 import {
   runLocalPreFilter,
@@ -48,7 +61,7 @@ import { appendTranscriptClean } from './lib/transcriptMerge';
 import './styles/adamant.css';
 
 /* ── Types & Constants ───────────────────────────────────── */
-type NavTab = 'monitor' | 'privacy' | 'vault' | 'auth' | 'profile';
+type NavTab = 'monitor' | 'privacy' | 'vault' | 'auth' | 'profile' | 'guardian';
 
 interface WorkerAudioResponse {
   fallback?: boolean;
@@ -73,6 +86,20 @@ const DEFAULT_VAULT: FamilyVault = {
 };
 
 const VAULT_STORAGE_KEY = 'adamant_vault_v1';
+
+/**
+ * Normalise a user-entered phone number into a `tel:` URI.
+ * Returns null when there is no usable number so we never render a link that
+ * would dial a guessed or empty value.
+ */
+function toTelHref(phone: string): string | null {
+  const trimmed = (phone || '').trim();
+  if (!trimmed) return null;
+  const hasPlus = trimmed.startsWith('+');
+  const digits = trimmed.replace(/\D/g, '');
+  if (digits.length < 3) return null;
+  return `tel:${hasPlus ? '+' : ''}${digits}`;
+}
 
 function loadVault(): FamilyVault {
   try {
@@ -108,6 +135,7 @@ function tabFromPath(pathname: string): NavTab {
   if (p === '/profile') return 'profile';
   if (p === '/privacy') return 'privacy';
   if (p === '/vault') return 'vault';
+  if (p === '/guardian') return 'guardian';
   return 'monitor';
 }
 
@@ -116,7 +144,25 @@ function pathFromTab(tab: NavTab): string {
   if (tab === 'profile') return '/profile';
   if (tab === 'privacy') return '/privacy';
   if (tab === 'vault') return '/vault';
+  if (tab === 'guardian') return '/guardian';
   return '/';
+}
+
+/**
+ * The per-incident guardian grant, as a `{ guardianUid: true }` map.
+ *
+ * A map rather than an array, because Firestore can only prove a
+ * map-membership rule to the query engine via a `guardianAccess.<uid> == true`
+ * filter. With an array the guardian would have to download every incident
+ * and filter it client-side — which the security rules would then refuse to
+ * prove, so the query would simply fail.
+ */
+function guardianAccessMap(guardians: LinkedGuardian[]): Record<string, boolean> {
+  const access: Record<string, boolean> = {};
+  for (const guardian of guardians.slice(0, 10)) {
+    access[guardian.guardianUid] = true;
+  }
+  return access;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -143,11 +189,21 @@ export default function App() {
   const [authConfirmPassword, setAuthConfirmPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
+  const [pairingCode, setPairingCode] = useState<string | null>(null);
+  const [linkedGuardians, setLinkedGuardians] = useState<LinkedGuardian[]>([]);
+  const [sharingWith, setSharingWith] = useState<string | null>(null);
+  const guardianAudioRef = useRef<{ close: () => void } | null>(null);
 
   const [vault, setVault] = useState<FamilyVault>(() => loadVault());
   const [vaultDraft, setVaultDraft] = useState<FamilyVault>(() => loadVault());
-  const [privacyMode, setPrivacyMode] = useState<PrivacyStreamMode>('ephemeral-audio');
+  // Default to the strictest transport: zero bytes of audio leave the device.
+  // In this mode only PII-redacted TEXT is sent to the Worker (never audio).
+  const [privacyMode, setPrivacyMode] = useState<PrivacyStreamMode>('strict-text-only');
   const [simulateRateLimit, setSimulateRateLimit] = useState(false);
+  // Where the live mic sits relative to the phone. In speakerphone mode the
+  // browser's echo cancellation / noise suppression / AGC must be disabled or
+  // they gate out the very cues the acoustic analyzer measures.
+  const [captureMode, setCaptureMode] = useState<CaptureMode>('headset');
   const [toast, setToast] = useState<string | null>(null);
 
   const [activeScenarioId, setActiveScenarioId] = useState<string | null>(null);
@@ -193,6 +249,16 @@ export default function App() {
   const sessionTokenRef = useRef<number>(0);
   const fetchAbortRef = useRef<AbortController | null>(null);
   const lastUiMetricsSyncRef = useRef<number>(0);
+  /**
+   * Evidence level at which the user last acknowledged the caller.
+   *
+   * The benchmark showed that a CHALLENGE raised by one coercive sentence
+   * inside a warm call never decays on its own, because production scores the
+   * cumulative transcript. This floor lets the user say "I know this caller"
+   * once; the Safe-Word Challenge is withheld until the call becomes more
+   * coercive than it was at that moment. `null` = not acknowledged.
+   */
+  const acknowledgedEvidenceRef = useRef<number | null>(null);
 
   // Live oscilloscope waveform refs (100% driven by real AnalyserNode PCM & FFT)
   const oscRmsRef = useRef<number>(0);
@@ -338,6 +404,15 @@ export default function App() {
     };
   }, []);
 
+  /** Refresh the list of caregivers linked to this account. */
+  const refreshLinkedGuardians = useCallback(async (): Promise<void> => {
+    if (!authUser) {
+      setLinkedGuardians([]);
+      return;
+    }
+    setLinkedGuardians(await fetchLinkedGuardians());
+  }, [authUser]);
+
   useEffect(() => {
     if (activeTab === 'profile' && authUser) {
       setIncidentsLoading(true);
@@ -345,8 +420,9 @@ export default function App() {
         setIncidents(rows);
         setIncidentsLoading(false);
       });
+      void refreshLinkedGuardians();
     }
-  }, [activeTab, authUser]);
+  }, [activeTab, authUser, refreshLinkedGuardians]);
 
   // Auto-save a redacted incident entry to Firestore once per high-risk session
   useEffect(() => {
@@ -360,7 +436,14 @@ export default function App() {
         audioBytesStored: 0,
         redactedTranscript: scrubbedNow.redacted || '(none)',
         flaggedPhrases,
+        guardianAccess: guardianAccessMap(linkedGuardians),
       });
+
+      // Caregiver alert: a risk level and a link, never the transcript.
+      void sendCaregiverAlert(
+        readCaregiverAlertConfig(),
+        buildChallengeAlert(`${window.location.origin}/guardian`),
+      );
     }
     if (!isMonitoring && bayesian.riskLevel === 'SAFE') {
       loggedSessionRef.current = false;
@@ -372,10 +455,25 @@ export default function App() {
     callerType,
     flaggedPhrases,
     isMonitoring,
+    linkedGuardians,
     rawTranscript,
     scamCategory,
     vault.protectedUserName,
     vault.trustedContactName,
+  ]);
+
+  // Publish the live risk snapshot for linked guardians. A number and a
+  // level — no transcript, no name, no phone number.
+  useEffect(() => {
+    if (!authUser) return;
+    if (!isMonitoring && !isAudioPreparing && bayesian.riskLevel === 'SAFE') return;
+    void publishLiveStatus(bayesian.riskIndex, bayesian.riskLevel);
+  }, [
+    authUser,
+    bayesian.riskIndex,
+    bayesian.riskLevel,
+    isAudioPreparing,
+    isMonitoring,
   ]);
 
   /* ── Stop Streams & Unified Session Reset ──────────────── */
@@ -424,19 +522,121 @@ export default function App() {
         setBayesian(freshBayes);
         bayesianRef.current = freshBayes;
         prevLocalScoreRef.current = 0;
+        acknowledgedEvidenceRef.current = null;
       }
       setFinalVerdict(options?.keepVerdict ?? null);
     },
     [stopAll, setTranscriptClean],
   );
 
+  /**
+   * The user recognises the caller (Safe-Word passed, or it is a relative).
+   *
+   * The Safe-Word Challenge is withheld from now on — but only while the
+   * behavioural evidence stays at or below the level it has right now. If the
+   * caller escalates past that, the challenge comes straight back. This is
+   * the escape hatch for a legitimate urgent request from family, which the
+   * benchmark showed would otherwise latch the engine into CHALLENGE for the
+   * rest of the call.
+   */
+  const acknowledgeCaller = useCallback((): void => {
+    acknowledgedEvidenceRef.current = bayesianRef.current.evidenceE;
+    const state = bayesianRef.current;
+    const next: BayesianRiskState = {
+      ...state,
+      riskIndex: Math.min(state.riskIndex, ACKNOWLEDGED_RISK_CAP),
+      riskLevel: state.riskIndex >= CHALLENGE_THRESHOLD ? 'VERIFY' : state.riskLevel,
+      triggerReason:
+        'Caller acknowledged — Safe-Word Challenge withheld. Monitoring for escalation.',
+    };
+    bayesianRef.current = next;
+    setBayesian(next);
+    showToast('Caller acknowledged. Adamant stays quiet unless the call escalates.');
+  }, [showToast]);
+
   const handleSignOut = async (): Promise<void> => {
     setUserMenuOpen(false);
     stopAll();
     await signOutUser();
     setIncidents([]);
-    if (activeTab === 'profile') navigateTo('monitor');
+    setPairingCode(null);
+    setLinkedGuardians([]);
+    if (activeTab === 'profile' || activeTab === 'guardian') navigateTo('monitor');
     showToast('Signed out safely.');
+  };
+
+  /**
+   * Issue a single-use pairing code for a caregiver to link to this account.
+   *
+   * The code is read aloud over the phone, so it uses an alphabet with no
+   * confusable characters and expires in 15 minutes.
+   */
+  const handleGeneratePairingCode = async (): Promise<void> => {
+    if (!authUser) {
+      showToast('Please sign in before generating a caregiver code.');
+      navigateTo('auth');
+      return;
+    }
+    const issued = await createPairingCode();
+    if (!issued) {
+      showToast('Could not generate a pairing code. Try again.');
+      return;
+    }
+    setPairingCode(issued.code);
+    showToast('Pairing code generated. It expires in 15 minutes and works once.');
+  };
+
+  /** Revoke one caregiver's access to this account's incident log. */
+  const handleUnlinkGuardian = async (guardianUid: string): Promise<void> => {
+    const ok = await unlinkGuardian(guardianUid);
+    if (ok) {
+      await refreshLinkedGuardians();
+      showToast('Caregiver access revoked.');
+    } else {
+      showToast('Could not revoke caregiver access.');
+    }
+  };
+
+  /**
+   * Publish the microphone to a linked caregiver over WebRTC.
+   *
+   * One-way by design: the protected user's mic is published, the
+   * caregiver's is not. The audio is never recorded or stored — the
+   * caregiver's end runs the same DSP and discards the chunks.
+   */
+  const handleShareAudio = async (guardianUid: string): Promise<void> => {
+    if (!authUser) {
+      showToast('Please sign in before sharing audio.');
+      navigateTo('auth');
+      return;
+    }
+    setSharingWith(guardianUid);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      const handle = await publishAudioToGuardian(stream, guardianUid, {
+        onRemoteStream: () => undefined,
+        onState: (state, detail) => {
+          if (state === 'failed') showToast(detail);
+          if (state === 'closed') {
+            setSharingWith(null);
+            stream.getTracks().forEach((track) => track.stop());
+          }
+        },
+      });
+      guardianAudioRef.current = {
+        close: () => {
+          handle.close();
+          stream.getTracks().forEach((track) => track.stop());
+          setSharingWith(null);
+        },
+      };
+      showToast('Sharing your call audio with the caregiver. They can now listen in.');
+    } catch {
+      setSharingWith(null);
+      showToast('Could not start the audio share. Check microphone permission.');
+    }
   };
 
   useEffect(() => {
@@ -513,6 +713,7 @@ export default function App() {
       const updated = updateBayesianRisk(bayesianRef.current, scores, nextAcoustic, {
         promptInjectionDetected: local.promptInjectionDetected,
         explanation: local.explanation,
+        acknowledgedEvidenceFloor: acknowledgedEvidenceRef.current ?? undefined,
       });
       setBayesian(updated);
 
@@ -577,7 +778,10 @@ export default function App() {
               paralinguisticAnomaly: nextAcoustic,
             },
             nextAcoustic,
-            { explanation: data.explanation },
+            {
+              explanation: data.explanation,
+              acknowledgedEvidenceFloor: acknowledgedEvidenceRef.current ?? undefined,
+            },
           );
           setBayesian(apiUpdated);
         })
@@ -598,10 +802,12 @@ export default function App() {
     ): Promise<void> => {
       const sessionAtStart = sessionTokenRef.current;
       const liveAc = smoothedAcousticRef.current;
+      const transportAvailable = Boolean(workerUrl) && !simulateRateLimitRef.current;
       const canCallAudioGemini =
-        privacyModeRef.current === 'ephemeral-audio' &&
-        Boolean(workerUrl) &&
-        !simulateRateLimitRef.current;
+        privacyModeRef.current === 'ephemeral-audio' && transportAvailable;
+      // Strict mode still ships PII-redacted TEXT to Gemini — just never audio.
+      const canCallTextGemini =
+        privacyModeRef.current === 'strict-text-only' && transportAvailable;
 
       if (!canCallAudioGemini) {
         setAnalysisSource('local-fallback');
@@ -610,7 +816,7 @@ export default function App() {
           if (!transcriptRef.current && fallbackCaption) {
             setRawTranscript(fallbackCaption);
           }
-          evaluateLocalText(textToEval, liveAc, true);
+          evaluateLocalText(textToEval, liveAc, !canCallTextGemini);
         }
         return;
       }
@@ -675,6 +881,7 @@ export default function App() {
         const nextBayes = updateBayesianRisk(bayesianRef.current, s, metrics.score, {
           promptInjectionDetected: data.promptInjectionDetected,
           explanation: data.explanation,
+          acknowledgedEvidenceFloor: acknowledgedEvidenceRef.current ?? undefined,
         });
         bayesianRef.current = nextBayes;
         setBayesian(nextBayes);
@@ -824,7 +1031,7 @@ export default function App() {
         onWavChunk: (wavBase64, durationSec, metrics) => {
           void handleWavChunk(wavBase64, durationSec, metrics);
         },
-      });
+      }, { captureMode });
 
       transcriberRef.current.start({
         onTranscript: (text) => {
@@ -876,16 +1083,32 @@ export default function App() {
       audioBytesStored: 0,
       redactedTranscript: scrubbed.redacted || '(none)',
       flaggedPhrases,
+      guardianAccess: guardianAccessMap(linkedGuardians),
     });
     showToast('PII-redacted forensic report downloaded.');
   };
 
-  const getChallengePrompt = (): { question: string; primaryLabel: string; toastMsg: string } => {
+  const getChallengePrompt = (): {
+    question: string;
+    primaryLabel: string;
+    toastMsg: string;
+    primaryHref: string | null;
+  } => {
+    // A `tel:` href is only emitted when we actually have a trusted number to
+    // dial. We never fabricate one and we never dial anything ourselves — the
+    // browser hands the number to the OS dialer and the user confirms it.
+    const trustedTelHref = toTelHref(vault.trustedContactPhone);
+    const trustedContact =
+      vault.trustedContactName && vault.trustedContactPhone
+        ? `${vault.trustedContactName} (${vault.trustedContactPhone})`
+        : 'your trusted contact';
+
     if (activeScenarioId === 'cloned-grandparent' || scamCategory === 'FAMILY_CLONE') {
       return {
         question: vault.safeWordQuestion,
         primaryLabel: `End & Call ${shortName}`,
-        toastMsg: `Call ended safely. Dialing ${vault.trustedContactName} at ${vault.trustedContactPhone}.`,
+        toastMsg: `Call ended safely. Opening your phone dialer for ${trustedContact}. Confirm the number before calling.`,
+        primaryHref: trustedTelHref,
       };
     }
     if (
@@ -897,7 +1120,11 @@ export default function App() {
       return {
         question: 'Ask for their employee ID & hang up — dial the number on your bank card',
         primaryLabel: 'End & Call Bank',
-        toastMsg: 'Call ended safely. Dial the official number on the back of your bank card.',
+        toastMsg:
+          'Call ended safely. Hang up and dial the official number printed on the back of your bank card — never a number given to you by the caller.',
+        // We deliberately have no phone number for "the bank": publishing a
+        // specific number here would be a guess. The card is the source of truth.
+        primaryHref: null,
       };
     }
     if (
@@ -910,13 +1137,15 @@ export default function App() {
       return {
         question: 'Real police & courts never demand money or video arrest — hang up to verify?',
         primaryLabel: `End & Alert ${shortName}`,
-        toastMsg: `Call ended safely. Alerting ${vault.trustedContactName} at ${vault.trustedContactPhone}.`,
+        toastMsg: `Call ended safely. The redacted incident report is ready to share with ${trustedContact} — export it from the Privacy tab.`,
+        primaryHref: null,
       };
     }
     return {
       question: vault.safeWordQuestion,
       primaryLabel: `End & Call ${shortName}`,
-      toastMsg: `Call ended safely. Dialing ${vault.trustedContactName} at ${vault.trustedContactPhone}.`,
+      toastMsg: `Call ended safely. Opening your phone dialer for ${trustedContact}. Confirm the number before calling.`,
+      primaryHref: trustedTelHref,
     };
   };
 
@@ -1124,6 +1353,7 @@ export default function App() {
             stopAll();
             showToast(msg);
           }}
+          onAcknowledgeCaller={acknowledgeCaller}
           onShowToast={showToast}
         />
       )}
@@ -1135,6 +1365,7 @@ export default function App() {
           redactionCount={scrubbed.redactionCount}
           privacyMode={privacyMode}
           simulateRateLimit={simulateRateLimit}
+          acousticScore={acousticScore}
           onExportReport={exportIncidentReport}
           onChangePrivacyMode={(next) => {
             setPrivacyMode(next);
@@ -1201,10 +1432,26 @@ export default function App() {
           onBack={handleBackToMonitor}
           onGoToSignIn={() => navigateTo('auth')}
           onSignOut={() => void handleSignOut()}
+          onGeneratePairingCode={() => void handleGeneratePairingCode()}
+          onOpenGuardian={() => navigateTo('guardian')}
+          pairingCode={pairingCode}
+          linkedGuardians={linkedGuardians}
+          sharingWith={sharingWith}
+          onShareAudio={(guardianUid) => void handleShareAudio(guardianUid)}
+          onUnlinkGuardian={(guardianUid) => void handleUnlinkGuardian(guardianUid)}
           onChangePassword={async (currPw, nextPw) => {
             await changeUserPassword(currPw, nextPw);
             showToast('Password updated successfully.');
           }}
+        />
+      )}
+
+      {activeTab === 'guardian' && (
+        <GuardianPage
+          authUser={authUser}
+          onBack={handleBackToMonitor}
+          onGoToSignIn={() => navigateTo('auth')}
+          onShowToast={showToast}
         />
       )}
 
@@ -1246,7 +1493,7 @@ export default function App() {
 
           <button
             type="button"
-            className={`dock-btn ${isMonitoring && !activeScenarioId && !isUploadedAudio ? 'active-mic' : ''}`}
+            className={`dock-btn ${isMonitoring && !activeScenarioId && !isUploadedAudio ? 'active' : ''}`}
             onClick={() => {
               if (isMonitoring && !activeScenarioId && !isUploadedAudio) {
                 const verdict: 'SAFE' | 'SCAM' =
@@ -1265,6 +1512,24 @@ export default function App() {
             title="Start or stop live microphone monitoring (Sign-in required)"
           >
             {isMonitoring && !activeScenarioId && !isUploadedAudio ? 'Stop Mic' : 'Live Mic'}
+          </button>
+
+          <button
+            type="button"
+            className={`dock-btn ${captureMode === 'speakerphone' ? 'active' : ''}`}
+            onClick={() => {
+              const next: CaptureMode =
+                captureMode === 'headset' ? 'speakerphone' : 'headset';
+              setCaptureMode(next);
+              showToast(
+                next === 'speakerphone'
+                  ? 'Speakerphone capture — browser echo cancellation, noise suppression and AGC disabled so the acoustic analyzer sees the raw room signal.'
+                  : 'Headset capture — echo cancellation, noise suppression and AGC enabled.',
+              );
+            }}
+            title="Mic capture mode: headset (earbuds/headphones) or speakerphone (phone on speaker)"
+          >
+            {captureMode === 'speakerphone' ? 'Speaker' : 'Headset'}
           </button>
 
           <span className="dock-sep" aria-hidden="true" />

@@ -12,6 +12,7 @@ service cloud.firestore {
     // Access: Owner-only (read, create, update, delete)
     // Fields:
     //   - protectedUserName: string (required, 1..100 chars)
+    //   - protectedUserPhone: string (optional, 0..30 chars)
     //   - trustedContactName: string (required, 1..100 chars)
     //   - trustedContactPhone: string (required, 3..30 chars)
     //   - safeWordQuestion: string (required, 1..200 chars)
@@ -20,7 +21,8 @@ service cloud.firestore {
     //
     // Collection: users/{uid}/incidents
     // Document ID: {incidentId}
-    // Access: Owner-only (read, create, delete); immutable (update denied)
+    // Access: Owner, plus any guardian whose UID is a key of `guardianAccess`
+    //         (read, create, delete); immutable (update denied)
     // Fields:
     //   - scamCategory: string (required, 1..100 chars)
     //   - callerType: string (required, 1..100 chars)
@@ -28,7 +30,36 @@ service cloud.firestore {
     //   - audioBytesStored: number (required, must be 0 — zero-audio retention invariant)
     //   - redactedTranscript: string (required, 0..5000 chars)
     //   - flaggedPhrases: list (required, <= 20 items)
+    //   - guardianAccess: map<string, bool> (required, <= 10 entries, all values true)
     //   - createdAt: timestamp or ISO-8601 string (required, <= 64 chars if string)
+    //
+    // Collection: users/{uid}/liveStatus
+    // Document ID: {uid} (one document per protected user)
+    // Access: Owner write; owner + linked guardian read
+    // Fields:
+    //   - riskIndex: number (required, 0..100)
+    //   - riskLevel: string (required, SAFE | VERIFY | CHALLENGE)
+    //   - updatedAt: timestamp or ISO-8601 string (required)
+    //
+    // Collection: pairingCodes/{code}
+    // Document ID: the pairing code itself (6–8 uppercase alphanumerics)
+    // Access: the owner creates it; any signed-in user may GET it by exact id
+    //         (a bearer token — list is denied so codes cannot be enumerated);
+    //         a non-owner may claim it exactly once.
+    // Fields:
+    //   - ownerUid: string (required)
+    //   - createdAt / expiresAt: timestamp or ISO-8601 string (required)
+    //   - claimedBy: string (required, '' until claimed)
+    //
+    // Collection: guardianLinks/{guardianUid}
+    // Document ID: the guardian's Firebase UID (one guardian serves one owner)
+    // Access: the guardian writes their own document; the owner can read and
+    //         delete (revoke) it; the guardian can read and delete it.
+    // Fields:
+    //   - ownerUid: string (required)
+    //   - ownerDisplayName: string (required, 1..100 chars)
+    //   - pairingCodeId: string (required)
+    //   - createdAt / updatedAt: timestamp or ISO-8601 string (required)
     //
     // ===============================================================
 
@@ -71,12 +102,54 @@ service cloud.firestore {
       return val is timestamp || isValidDateString(val);
     }
 
+    /**
+     * Is the signed-in user the linked guardian of `uid`?
+     *
+     * The link document is keyed by the guardian's own UID, so this is a
+     * single-document read rather than a collection scan. `exists()` is
+     * checked first because `get()` on a missing document errors out, and an
+     * errored rule denies.
+     */
+    function isGuardianOf(uid) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/guardianLinks/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/guardianLinks/$(request.auth.uid)).data.ownerUid == uid;
+    }
+
+    /**
+     * Does this guardian link document correspond to a pairing code that the
+     * signed-in user actually claimed?
+     *
+     * A guardian can only claim a code that was issued for the owner they are
+     * linking to, so the code document is the source of truth for both the
+     * owner UID and the fact that the claim was made by this user.
+     */
+    function isValidGuardianLink(data) {
+      let code = get(/databases/$(database)/documents/pairingCodes/$(data.pairingCodeId));
+      return code.data.claimedBy == request.auth.uid &&
+        code.data.ownerUid == data.ownerUid &&
+        isValidString(data.ownerUid, 1, 128) &&
+        isValidString(data.ownerDisplayName, 1, 100) &&
+        isValidString(data.pairingCodeId, 6, 16) &&
+        isValidTimestampOrDateString(data.createdAt) &&
+        isValidTimestampOrDateString(data.updatedAt);
+    }
+
     // ===============================================================
     // Domain Validators
     // ===============================================================
 
     function isValidVault(data) {
       let allowedFields = [
+        'protectedUserName',
+        'protectedUserPhone',
+        'trustedContactName',
+        'trustedContactPhone',
+        'safeWordQuestion',
+        'safeWordAnswerHint',
+        'updatedAt'
+      ];
+      let requiredFields = [
         'protectedUserName',
         'trustedContactName',
         'trustedContactPhone',
@@ -85,8 +158,9 @@ service cloud.firestore {
         'updatedAt'
       ];
       return hasOnlyAllowedFields(allowedFields) &&
-             hasRequiredFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
              isValidString(data.protectedUserName, 1, 100) &&
+             (!data.protectedUserPhone || isValidString(data.protectedUserPhone, 0, 30)) &&
              isValidString(data.trustedContactName, 1, 100) &&
              isValidString(data.trustedContactPhone, 3, 30) &&
              isValidString(data.safeWordQuestion, 1, 200) &&
@@ -102,10 +176,21 @@ service cloud.firestore {
         'audioBytesStored',
         'redactedTranscript',
         'flaggedPhrases',
+        'guardianAccess',
+        'createdAt'
+      ];
+      let requiredFields = [
+        'scamCategory',
+        'callerType',
+        'riskIndex',
+        'audioBytesStored',
+        'redactedTranscript',
+        'flaggedPhrases',
+        'guardianAccess',
         'createdAt'
       ];
       return hasOnlyAllowedFields(allowedFields) &&
-             hasRequiredFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
              isValidString(data.scamCategory, 1, 100) &&
              isValidString(data.callerType, 1, 100) &&
              data.riskIndex is number &&
@@ -115,7 +200,33 @@ service cloud.firestore {
              data.audioBytesStored == 0 &&
              isValidString(data.redactedTranscript, 0, 5000) &&
              isValidList(data.flaggedPhrases, 20) &&
+             isValidGuardianAccess(data.guardianAccess) &&
              isValidTimestampOrDateString(data.createdAt);
+    }
+
+    /**
+     * The per-incident guardian grant.
+     *
+     * A MAP (guardianUid → true) rather than an array, because Firestore
+     * can only prove a map-membership rule to the query engine via a
+     * `guardianAccess.<uid> == true` filter. An array would force the
+     * guardian to download every incident and filter client-side.
+     */
+    function isValidGuardianAccess(access) {
+      return access is map &&
+        access.size() <= 10 &&
+        access.keys().hasAll([]) &&
+        access.values().hasOnly([true]);
+    }
+
+    function isValidLiveStatus(data) {
+      return hasOnlyAllowedFields(['riskIndex', 'riskLevel', 'updatedAt']) &&
+             hasRequiredFields(['riskIndex', 'riskLevel', 'updatedAt']) &&
+             data.riskIndex is number &&
+             data.riskIndex >= 0 &&
+             data.riskIndex <= 100 &&
+             data.riskLevel in ['SAFE', 'VERIFY', 'CHALLENGE'] &&
+             isValidTimestampOrDateString(data.updatedAt);
     }
 
     // ===============================================================
@@ -128,9 +239,51 @@ service cloud.firestore {
     }
 
     match /users/{uid}/incidents/{incidentId} {
-      allow read, delete: if isOwner(uid);
+      allow read: if isOwner(uid) || resource.data.guardianAccess[request.auth.uid] == true;
+      allow delete: if isOwner(uid);
       allow create: if isOwner(uid) && isValidIncident(request.resource.data);
       allow update: if false;
+    }
+
+    match /users/{uid}/liveStatus/{statusId} {
+      allow read: if isOwner(uid) || isGuardianOf(uid);
+      allow create, update: if isOwner(uid) && isValidLiveStatus(request.resource.data);
+      allow delete: if isOwner(uid);
+    }
+
+    // Pairing codes are bearer tokens: the exact document can be fetched by
+    // anyone signed in, but listing the collection is denied so codes cannot
+    // be enumerated.
+    match /pairingCodes/{code} {
+      allow get: if isAuthenticated();
+      allow list: if false;
+      allow create: if isAuthenticated() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.claimedBy == '' &&
+        isValidString(request.resource.data.ownerUid, 1, 128) &&
+        isValidString(request.resource.data.claimedBy, 0, 128) &&
+        isValidTimestampOrDateString(request.resource.data.createdAt) &&
+        isValidTimestampOrDateString(request.resource.data.expiresAt);
+      allow update: if isAuthenticated() &&
+        resource.data.ownerUid != request.auth.uid &&
+        resource.data.claimedBy == '' &&
+        request.resource.data.claimedBy == request.auth.uid &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.expiresAt == resource.data.expiresAt;
+      allow delete: if isAuthenticated() &&
+        (resource.data.ownerUid == request.auth.uid ||
+         resource.data.claimedBy == request.auth.uid);
+    }
+
+    match /guardianLinks/{guardianUid} {
+      allow read: if isAuthenticated() &&
+        (request.auth.uid == guardianUid || resource.data.ownerUid == request.auth.uid);
+      allow create, update: if isAuthenticated() &&
+        request.auth.uid == guardianUid &&
+        isValidGuardianLink(request.resource.data);
+      allow delete: if isAuthenticated() &&
+        (request.auth.uid == guardianUid || resource.data.ownerUid == request.auth.uid);
     }
 
     // ===============================================================

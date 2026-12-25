@@ -1,0 +1,140 @@
+{
+  "generatedBy": "bench/tools/measureAcoustic.ts",
+  "method": "ffmpeg decode to 16 kHz mono f32le, 4096-sample frames, analyzeAcousticChunk from frontend/src/lib/acousticAnalyzer.ts, frames with rmsLevel < 0.02 dropped",
+  "frameSamples": 4096,
+  "rmsFloor": 0.02,
+  "files": {
+    "benign-family-call.mp3": {
+      "original": {
+        "frames": 56,
+        "mean": 33.268,
+        "median": 34,
+        "min": 9,
+        "max": 56,
+        "p10": 21,
+        "p90": 47,
+        "zcrStability": 0.306,
+        "spectralFlatness": 0.177,
+        "highFreqRolloff": 0.822,
+        "pitchJitterRisk": 0.217,
+        "silenceStepRisk": 0.069,
+        "rmsLevel": 0.094
+      },
+      "telephony8kAlaw": {
+        "frames": 56,
+        "mean": 36.821,
+        "median": 36,
+        "min": 20,
+        "max": 59,
+        "p10": 21,
+        "p90": 50,
+        "zcrStability": 0.453,
+        "spectralFlatness": 0.042,
+        "highFreqRolloff": 0.989,
+        "pitchJitterRisk": 0.214,
+        "silenceStepRisk": 0.053,
+        "rmsLevel": 0.094
+      },
+      "deltaMean": 3.553
+    },
+    "cloned-emergency.mp3": {
+      "original": {
+        "frames": 68,
+        "mean": 31.103,
+        "median": 30.5,
+        "min": 13,
+        "max": 58,
+        "p10": 18,
+        "p90": 45,
+        "zcrStability": 0.247,
+        "spectralFlatness": 0.26,
+        "highFreqRolloff": 0.725,
+        "pitchJitterRisk": 0.207,
+        "silenceStepRisk": 0.029,
+        "rmsLevel": 0.099
+      },
+      "telephony8kAlaw": {
+        "frames": 68,
+        "mean": 34.044,
+        "median": 35,
+        "min": 20,
+        "max": 58,
+        "p10": 20,
+        "p90": 50,
+        "zcrStability": 0.354,
+        "spectralFlatness": 0.047,
+        "highFreqRolloff": 0.992,
+        "pitchJitterRisk": 0.198,
+        "silenceStepRisk": 0.029,
+        "rmsLevel": 0.095
+      },
+      "deltaMean": 2.941
+    },
+    "digital-arrest.mp3": {
+      "original": {
+        "frames": 74,
+        "mean": 33.216,
+        "median": 32,
+        "min": 11,
+        "max": 58,
+        "p10": 20,
+        "p90": 50,
+        "zcrStability": 0.268,
+        "spectralFlatness": 0.246,
+        "highFreqRolloff": 0.756,
+        "pitchJitterRisk": 0.241,
+        "silenceStepRisk": 0.079,
+        "rmsLevel": 0.098
+      },
+      "telephony8kAlaw": {
+        "frames": 73,
+        "mean": 35.781,
+        "median": 36,
+        "min": 20,
+        "max": 60,
+        "p10": 21,
+        "p90": 50,
+        "zcrStability": 0.384,
+        "spectralFlatness": 0.043,
+        "highFreqRolloff": 0.995,
+        "pitchJitterRisk": 0.223,
+        "silenceStepRisk": 0.067,
+        "rmsLevel": 0.098
+      },
+      "deltaMean": 2.565
+    },
+    "otp-bank-scam.mp3": {
+      "original": {
+        "frames": 111,
+        "mean": 35.117,
+        "median": 36,
+        "min": 11,
+        "max": 61,
+        "p10": 20,
+        "p90": 48,
+        "zcrStability": 0.354,
+        "spectralFlatness": 0.214,
+        "highFreqRolloff": 0.775,
+        "pitchJitterRisk": 0.233,
+        "silenceStepRisk": 0.106,
+        "rmsLevel": 0.152
+      },
+      "telephony8kAlaw": {
+        "frames": 111,
+        "mean": 39.423,
+        "median": 40,
+        "min": 20,
+        "max": 60,
+        "p10": 23,
+        "p90": 50,
+        "zcrStability": 0.518,
+        "spectralFlatness": 0.041,
+        "highFreqRolloff": 0.995,
+        "pitchJitterRisk": 0.226,
+        "silenceStepRisk": 0.106,
+        "rmsLevel": 0.151
+      },
+      "deltaMean": 4.306
+    }
+  }
+}

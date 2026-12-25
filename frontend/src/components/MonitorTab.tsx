@@ -53,9 +53,15 @@ interface MonitorTabProps {
   detectedLanguage: string;
   bufferSec: number;
   dimensions: BehavioralDimensions;
-  challengePrompt: { question: string; primaryLabel: string; toastMsg: string };
+  challengePrompt: {
+    question: string;
+    primaryLabel: string;
+    toastMsg: string;
+    primaryHref: string | null;
+  };
   safeWordAnswerHint: string;
   onEndChallengeCall: (toastMsg: string) => void;
+  onAcknowledgeCaller: () => void;
   onShowToast: (msg: string) => void;
 }
 
@@ -80,6 +86,7 @@ export const MonitorTab: React.FC<MonitorTabProps> = ({
   challengePrompt,
   safeWordAnswerHint,
   onEndChallengeCall,
+  onAcknowledgeCaller,
   onShowToast,
 }) => {
   const sparklinePoints = (() => {
@@ -103,20 +110,27 @@ export const MonitorTab: React.FC<MonitorTabProps> = ({
       return (
         <>
           <p className="safeword-question">{challengePrompt.question}</p>
+          <span className="verification-verify-text">{bayesian.triggerReason}</span>
           <div className="verification-actions">
-            <button
-              type="button"
-              className="btn-ivory"
-              onClick={() => onEndChallengeCall(challengePrompt.toastMsg)}
-            >
-              {challengePrompt.primaryLabel}
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              onClick={() => onShowToast('Caller verified via Safe-Word. Continuing call safely.')}
-            >
-              Verified
+            {challengePrompt.primaryHref ? (
+              <a
+                className="btn-ivory"
+                href={challengePrompt.primaryHref}
+                onClick={() => onEndChallengeCall(challengePrompt.toastMsg)}
+              >
+                {challengePrompt.primaryLabel}
+              </a>
+            ) : (
+              <button
+                type="button"
+                className="btn-ivory"
+                onClick={() => onEndChallengeCall(challengePrompt.toastMsg)}
+              >
+                {challengePrompt.primaryLabel}
+              </button>
+            )}
+            <button type="button" className="btn-ghost" onClick={onAcknowledgeCaller}>
+              I know this caller
             </button>
           </div>
         </>
@@ -237,7 +251,7 @@ export const MonitorTab: React.FC<MonitorTabProps> = ({
                 { label: 'Urgency', value: dimensions.urgency },
                 { label: 'Secrecy', value: dimensions.secrecy },
                 { label: 'Payment', value: dimensions.paymentPressure },
-                { label: 'Impersonation', value: dimensions.impersonation },
+                { label: 'Authority', value: dimensions.impersonation },
               ] as { label: string; value: number }[]
             ).map(({ label, value }) => (
               <div key={label} className="metric-row">

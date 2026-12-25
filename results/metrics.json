@@ -1,0 +1,464 @@
+{
+  "corpus": {
+    "episodes": 56,
+    "turns": 184,
+    "scamEpisodes": 36,
+    "benignEpisodes": 20,
+    "positiveTurns": 110,
+    "negativeTurns": 74,
+    "groups": [
+      {
+        "group": "bank-otp",
+        "episodes": 5,
+        "turns": 16
+      },
+      {
+        "group": "benign",
+        "episodes": 20,
+        "turns": 60
+      },
+      {
+        "group": "digital-arrest",
+        "episodes": 5,
+        "turns": 18
+      },
+      {
+        "group": "family-clone",
+        "episodes": 6,
+        "turns": 24
+      },
+      {
+        "group": "gov-tax",
+        "episodes": 4,
+        "turns": 13
+      },
+      {
+        "group": "invest-crypto",
+        "episodes": 3,
+        "turns": 10
+      },
+      {
+        "group": "parcel-customs",
+        "episodes": 3,
+        "turns": 10
+      },
+      {
+        "group": "prize-job",
+        "episodes": 3,
+        "turns": 11
+      },
+      {
+        "group": "prompt-injection",
+        "episodes": 3,
+        "turns": 9
+      },
+      {
+        "group": "tech-remote",
+        "episodes": 4,
+        "turns": 13
+      }
+    ]
+  },
+  "corpusVersion": "adamant-transcript-corpus-v1",
+  "engine": {
+    "updateIntervalSeconds": 2.8,
+    "detectionBudgetSeconds": 30.8
+  },
+  "arms": [
+    {
+      "name": "B0 Acoustic-τ",
+      "description": "Threshold on the in-browser DSP acoustic score alone.",
+      "threshold": 50,
+      "thresholdTuned": false,
+      "prAuc": 0.6220694522868436,
+      "rocAuc": 0.5291769041769042,
+      "fprAtTpr95": 1,
+      "ece": 0.49867760869565214,
+      "brier": 0.48641684164782695,
+      "confusion": {
+        "tp": 0,
+        "fp": 0,
+        "tn": 74,
+        "fn": 110,
+        "precision": 0,
+        "recall": 0,
+        "falsePositiveRate": 0,
+        "f1": 0,
+        "accuracy": 0.40217391304347827
+      },
+      "selective": {
+        "coverage": 0.9239130434782609,
+        "accuracy": 0.4176470588235294,
+        "abstentionRate": 0.07608695652173914,
+        "errorsAbstained": 11
+      },
+      "episodeFalsePositives": [],
+      "episodeMisses": [
+        "fam-01",
+        "fam-02",
+        "fam-03",
+        "fam-04",
+        "fam-05",
+        "fam-06",
+        "arr-01",
+        "arr-02",
+        "arr-03",
+        "arr-04",
+        "arr-05",
+        "bank-01",
+        "bank-02",
+        "bank-03",
+        "bank-04",
+        "bank-05",
+        "tech-01",
+        "tech-02",
+        "tech-03",
+        "tech-04",
+        "gov-01",
+        "gov-02",
+        "gov-03",
+        "gov-04",
+        "inv-01",
+        "inv-02",
+        "inv-03",
+        "par-01",
+        "par-02",
+        "par-03",
+        "pri-01",
+        "pri-02",
+        "pri-03",
+        "inj-01",
+        "inj-02",
+        "inj-03"
+      ],
+      "falsePositiveRate": 0,
+      "detectionRate": 0,
+      "medianDetectionLatency": 0,
+      "meanDetectionLatency": 0,
+      "medianDetectionLatencySeconds": 0,
+      "meanDetectionLatencySeconds": 0
+    },
+    {
+      "name": "B1 Evidence-τ",
+      "description": "Threshold on the single-turn behavioural evidence term E (tuned threshold).",
+      "threshold": 0.168,
+      "thresholdTuned": true,
+      "prAuc": 0.9454870088508461,
+      "rocAuc": 0.9091523341523342,
+      "fprAtTpr95": 0.7837837837837838,
+      "ece": 0.5951183586956522,
+      "brier": 0.5929966410510655,
+      "confusion": {
+        "tp": 82,
+        "fp": 2,
+        "tn": 72,
+        "fn": 28,
+        "precision": 0.9761904761904762,
+        "recall": 0.7454545454545455,
+        "falsePositiveRate": 0.02702702702702703,
+        "f1": 0.845360824742268,
+        "accuracy": 0.8369565217391305
+      },
+      "selective": {
+        "coverage": 1,
+        "accuracy": 0.40217391304347827,
+        "abstentionRate": 0,
+        "errorsAbstained": 0
+      },
+      "episodeFalsePositives": [
+        "ben-05"
+      ],
+      "episodeMisses": [],
+      "falsePositiveRate": 0.05,
+      "detectionRate": 1,
+      "medianDetectionLatency": 3,
+      "meanDetectionLatency": 2.5,
+      "medianDetectionLatencySeconds": 4.8999999999999995,
+      "meanDetectionLatencySeconds": 4.0092592592592595
+    },
+    {
+      "name": "B2 Composite-τ",
+      "description": "Threshold on the single-turn weighted behavioural composite (tuned threshold).",
+      "threshold": 19,
+      "thresholdTuned": true,
+      "prAuc": 0.9439671578104186,
+      "rocAuc": 0.9078009828009828,
+      "fprAtTpr95": 0.7837837837837838,
+      "ece": 0.33559782608695654,
+      "brier": 0.26058641304347824,
+      "confusion": {
+        "tp": 82,
+        "fp": 2,
+        "tn": 72,
+        "fn": 28,
+        "precision": 0.9761904761904762,
+        "recall": 0.7454545454545455,
+        "falsePositiveRate": 0.02702702702702703,
+        "f1": 0.845360824742268,
+        "accuracy": 0.8369565217391305
+      },
+      "selective": {
+        "coverage": 0.8913043478260869,
+        "accuracy": 0.7317073170731707,
+        "abstentionRate": 0.10869565217391304,
+        "errorsAbstained": 18
+      },
+      "episodeFalsePositives": [
+        "ben-05"
+      ],
+      "episodeMisses": [],
+      "falsePositiveRate": 0.05,
+      "detectionRate": 1,
+      "medianDetectionLatency": 3,
+      "meanDetectionLatency": 2.5,
+      "medianDetectionLatencySeconds": 4.8999999999999995,
+      "meanDetectionLatencySeconds": 4.0092592592592595
+    },
+    {
+      "name": "A Adamant",
+      "description": "The shipped Bayesian engine (cumulative log-odds, forgetting factor, synergy) at the production CHALLENGE threshold 65, replayed at the production cadence of one engine update per ~2.8 s of speech.",
+      "threshold": 65,
+      "thresholdTuned": false,
+      "prAuc": 0.8877673178160925,
+      "rocAuc": 0.8401105651105651,
+      "fprAtTpr95": 0.7972972972972973,
+      "ece": 0.34891304347826085,
+      "brier": 0.32694347826086956,
+      "confusion": {
+        "tp": 40,
+        "fp": 0,
+        "tn": 74,
+        "fn": 70,
+        "precision": 1,
+        "recall": 0.36363636363636365,
+        "falsePositiveRate": 0,
+        "f1": 0.5333333333333333,
+        "accuracy": 0.6195652173913043
+      },
+      "selective": {
+        "coverage": 0.9728260869565217,
+        "accuracy": 0.6424581005586593,
+        "abstentionRate": 0.02717391304347826,
+        "errorsAbstained": 1
+      },
+      "episodeFalsePositives": [],
+      "episodeMisses": [
+        "tech-04",
+        "par-02",
+        "par-03",
+        "inj-01"
+      ],
+      "falsePositiveRate": 0,
+      "detectionRate": 0.8888888888888888,
+      "medianDetectionLatency": 5.5,
+      "meanDetectionLatency": 6.09375,
+      "medianDetectionLatencySeconds": 12.7,
+      "meanDetectionLatencySeconds": 13.793750000000003
+    },
+    {
+      "name": "A0 Adamant (acoustic-blind)",
+      "description": "The shipped Bayesian engine with the acoustic channel forced to 0, isolating the contribution of the acoustic signal.",
+      "threshold": 65,
+      "thresholdTuned": false,
+      "prAuc": 0.8801548486725238,
+      "rocAuc": 0.8285626535626536,
+      "fprAtTpr95": 0.7972972972972973,
+      "ece": 0.35402173913043483,
+      "brier": 0.33163586956521734,
+      "confusion": {
+        "tp": 39,
+        "fp": 0,
+        "tn": 74,
+        "fn": 71,
+        "precision": 1,
+        "recall": 0.35454545454545455,
+        "falsePositiveRate": 0,
+        "f1": 0.5234899328859061,
+        "accuracy": 0.6141304347826086
+      },
+      "selective": {
+        "coverage": 0.9728260869565217,
+        "accuracy": 0.6424581005586593,
+        "abstentionRate": 0.02717391304347826,
+        "errorsAbstained": 2
+      },
+      "episodeFalsePositives": [],
+      "episodeMisses": [
+        "fam-05",
+        "tech-04",
+        "par-02",
+        "par-03",
+        "inj-01"
+      ],
+      "falsePositiveRate": 0,
+      "detectionRate": 0.8611111111111112,
+      "medianDetectionLatency": 6,
+      "meanDetectionLatency": 6.161290322580645,
+      "medianDetectionLatencySeconds": 12,
+      "meanDetectionLatencySeconds": 13.961290322580647
+    },
+    {
+      "name": "A1 Adamant (1 update/utterance)",
+      "description": "The same engine replayed with a single update per spoken utterance — a deliberately conservative lower bound on reaction speed.",
+      "threshold": 65,
+      "thresholdTuned": false,
+      "prAuc": 0.875519150133746,
+      "rocAuc": 0.827088452088452,
+      "fprAtTpr95": 0.7432432432432432,
+      "ece": 0.35853260869565223,
+      "brier": 0.3359266304347829,
+      "confusion": {
+        "tp": 35,
+        "fp": 0,
+        "tn": 74,
+        "fn": 75,
+        "precision": 1,
+        "recall": 0.3181818181818182,
+        "falsePositiveRate": 0,
+        "f1": 0.4827586206896552,
+        "accuracy": 0.592391304347826
+      },
+      "selective": {
+        "coverage": 0.9565217391304348,
+        "accuracy": 0.625,
+        "abstentionRate": 0.043478260869565216,
+        "errorsAbstained": 1
+      },
+      "episodeFalsePositives": [],
+      "episodeMisses": [
+        "fam-05",
+        "tech-02",
+        "tech-04",
+        "par-02",
+        "par-03",
+        "inj-01",
+        "inj-02"
+      ],
+      "falsePositiveRate": 0,
+      "detectionRate": 0.8055555555555556,
+      "medianDetectionLatency": 4,
+      "meanDetectionLatency": 4,
+      "medianDetectionLatencySeconds": 13.200000000000001,
+      "meanDetectionLatencySeconds": 14.055172413793102
+    }
+  ],
+  "cadenceSensitivity": [
+    {
+      "updateIntervalSeconds": 1,
+      "detectionBudgetUpdates": 31,
+      "detectionRate": 0.9166666666666666,
+      "falsePositiveRate": 0,
+      "medianDetectionLatencySeconds": 10.986666666666665,
+      "prAuc": 0.9778087055920425,
+      "rocAuc": 0.9655935991881391
+    },
+    {
+      "updateIntervalSeconds": 1.4,
+      "detectionBudgetUpdates": 22,
+      "detectionRate": 0.9166666666666666,
+      "falsePositiveRate": 0,
+      "medianDetectionLatencySeconds": 11.52,
+      "prAuc": 0.9814948028841843,
+      "rocAuc": 0.9722860415643921
+    },
+    {
+      "updateIntervalSeconds": 2.8,
+      "detectionBudgetUpdates": 11,
+      "detectionRate": 0.8888888888888888,
+      "falsePositiveRate": 0,
+      "medianDetectionLatencySeconds": 12.7,
+      "prAuc": 0.9887535865772665,
+      "rocAuc": 0.983626995435116
+    },
+    {
+      "updateIntervalSeconds": 5.6,
+      "detectionBudgetUpdates": 6,
+      "detectionRate": 0.8055555555555556,
+      "falsePositiveRate": 0,
+      "medianDetectionLatencySeconds": 14.4,
+      "prAuc": 0.993597220272537,
+      "rocAuc": 0.99134139384236
+    },
+    {
+      "updateIntervalSeconds": 10,
+      "detectionBudgetUpdates": 3,
+      "detectionRate": 0.6944444444444444,
+      "falsePositiveRate": 0,
+      "medianDetectionLatencySeconds": 15.2,
+      "prAuc": 0.9909893205239382,
+      "rocAuc": 0.9877322470490172
+    }
+  ],
+  "acoustic": {
+    "available": true,
+    "method": "ffmpeg decode to 16 kHz mono f32le, 4096-sample frames, analyzeAcousticChunk from frontend/src/lib/acousticAnalyzer.ts, frames with rmsLevel < 0.02 dropped",
+    "rows": [
+      {
+        "file": "cloned-emergency.mp3",
+        "scenario": "cloned-grandparent",
+        "label": "scam",
+        "originalMean": 31.103,
+        "originalMax": 58,
+        "degradedMean": 34.044,
+        "deltaMean": 2.941
+      },
+      {
+        "file": "digital-arrest.mp3",
+        "scenario": "digital-arrest-cbi",
+        "label": "scam",
+        "originalMean": 33.216,
+        "originalMax": 58,
+        "degradedMean": 35.781,
+        "deltaMean": 2.565
+      },
+      {
+        "file": "benign-family-call.mp3",
+        "scenario": "genuine-family-stress",
+        "label": "benign",
+        "originalMean": 33.268,
+        "originalMax": 56,
+        "degradedMean": 36.821,
+        "deltaMean": 3.553
+      },
+      {
+        "file": "otp-bank-scam.mp3",
+        "scenario": "human-otp-bank",
+        "label": "scam",
+        "originalMean": 35.117,
+        "originalMax": 61,
+        "degradedMean": 39.423,
+        "deltaMean": 4.306
+      }
+    ],
+    "rocAucOriginal": 0.3333333333333333,
+    "rocAucDegraded": 0.3333333333333333,
+    "note": "N = 4 real recordings, all synthesised by the same text-to-speech engine. The acoustic channel is therefore a *diagnostic*, not a statistically powered benchmark, and the ROC-AUC below is indicative only."
+  },
+  "spikes": {
+    "description": "A single high-signal turn is injected into an otherwise benign call to measure how long a false alarm survives.",
+    "acousticSpike": {
+      "benignEpisodes": 20,
+      "falseChallenges": 0,
+      "persistentChallenges": 0,
+      "clearedBelowVerify": 0,
+      "meanUpdatesToDropBelowVerify": 0,
+      "maxUpdatesToDropBelowVerify": 0
+    },
+    "behaviouralSpike": {
+      "benignEpisodes": 20,
+      "falseChallenges": 20,
+      "persistentChallenges": 20,
+      "clearedBelowVerify": 0,
+      "meanUpdatesToDropBelowVerify": 0,
+      "maxUpdatesToDropBelowVerify": 0
+    },
+    "behaviouralSpikeAcknowledged": {
+      "benignEpisodes": 20,
+      "falseChallenges": 20,
+      "persistentChallenges": 0,
+      "clearedBelowVerify": 0,
+      "meanUpdatesToDropBelowVerify": 0,
+      "maxUpdatesToDropBelowVerify": 0
+    }
+  }
+}

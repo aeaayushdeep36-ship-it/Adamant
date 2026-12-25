@@ -57,9 +57,18 @@ export interface RedactedIncidentPayload {
   audioBytesStored: 0;
   redactedTranscript: string;
   flaggedPhrases: string[];
+  /**
+   * Which caregivers may read this incident, as `{ guardianUid: true }`.
+   *
+   * A map rather than an array, because Firestore can only prove a
+   * map-membership rule to the query engine via a `guardianAccess.<uid> == true`
+   * filter — which is what lets the guardian's incident query be authorised
+   * server-side instead of downloading everything and filtering locally.
+   */
+  guardianAccess: Record<string, boolean>;
 }
 
-export interface StoredIncident extends RedactedIncidentPayload {
+export interface StoredIncident extends Omit<RedactedIncidentPayload, 'guardianAccess'> {
   id: string;
   createdAtLabel: string;
 }
@@ -339,6 +348,9 @@ export async function logRedactedIncidentToFirestore(
       audioBytesStored: 0,
       redactedTranscript: incident.redactedTranscript.slice(0, 5000),
       flaggedPhrases: incident.flaggedPhrases.slice(0, 20),
+      guardianAccess: Object.fromEntries(
+        Object.entries(incident.guardianAccess ?? {}).slice(0, 10),
+      ),
       createdAt: serverTimestamp(),
     });
     return true;

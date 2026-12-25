@@ -1268,6 +1268,11 @@ body {
   opacity: 0.9;
 }
 
+/* Anchors styled as buttons (tel: links) must not carry link underlines. */
+a.btn-ivory {
+  text-decoration: none;
+}
+
 .btn-ivory:active {
   transform: translateY(1px);
 }
@@ -1418,4 +1423,232 @@ body {
   .mobile-nav-row {
     display: none;
   }
+}
+
+/* ── Guardian Link ─────────────────────────────────────────── */
+.guardian-code-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 0 24px 20px;
+}
+
+.guardian-code-form .vault-field {
+  flex: 1 1 220px;
+  min-width: 200px;
+}
+
+.guardian-code-display {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 24px 20px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(217, 138, 108, 0.35);
+  background: rgba(217, 138, 108, 0.06);
+}
+
+.guardian-code-value {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: clamp(24px, 5vw, 34px);
+  letter-spacing: 0.22em;
+  color: var(--accent-amber);
+  user-select: all;
+}
+
+.guardian-linked-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 24px 20px;
+}
+
+.guardian-linked-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-specular);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.guardian-linked-name {
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+}
+
+.guardian-status-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px 24px;
+}
+
+.guardian-status-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.guardian-owner-name {
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.guardian-status-note {
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin: 0;
+}
+
+.guardian-incidents-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.guardian-incidents-panel .incident-list {
+  padding: 16px 24px 24px;
+}
+
+.guardian-incidents-panel .incident-row {
+  padding: 16px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--border-specular);
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.guardian-incidents-panel .incident-row-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.guardian-incidents-panel .incident-risk {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 13px;
+  color: var(--accent-amber);
+  border: 1px solid rgba(217, 138, 108, 0.35);
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+}
+
+.guardian-incidents-panel .incident-category {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.guardian-incidents-panel .incident-time {
+  margin-left: auto;
+  font-size: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--ink-muted);
+}
+
+.guardian-incidents-panel .incident-flags {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.guardian-incidents-panel .flag-chip {
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(217, 138, 108, 0.28);
+  color: var(--ink-secondary);
+}
+
+.guardian-link-panel,
+.guardian-alert-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guardian-link-panel .panel-note,
+.guardian-alert-panel .panel-note {
+  padding: 0 24px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.guardian-link-panel .panel-title,
+.guardian-alert-panel .panel-title {
+  padding: 20px 24px 0;
+}
+
+.guardian-alert-active {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 24px 20px;
+}
+
+.guardian-alert-topic-label {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+}
+
+.guardian-alert-topic-label code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12.5px;
+  color: var(--accent-amber);
+  word-break: break-all;
+}
+
+.guardian-linked-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.guardian-audio-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.guardian-audio-panel .panel-title {
+  padding: 20px 24px 0;
+}
+
+.guardian-audio-panel .panel-note {
+  padding: 0 24px;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+}
+
+.guardian-audio-panel .verification-actions,
+.guardian-audio-panel .guardian-status-note {
+  padding: 0 24px;
+}
+
+.guardian-audio-panel .guardian-status-note {
+  margin: 0;
+  padding-bottom: 20px;
+}
+
+/* The element itself is hidden — the caregiver listens, they do not watch
+   a video element. It stays in the DOM so the MediaStream can be attached. */
+.guardian-audio-element {
+  display: none;
 }

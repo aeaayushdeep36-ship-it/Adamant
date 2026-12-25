@@ -150,6 +150,17 @@ export interface StreamCallbacks {
   onError?: (message: string) => void;
 }
 
+/**
+ * How the live microphone is positioned relative to the phone call.
+ * - `headset`: user wears earbuds/headphones; the mic hears only the user.
+ * - `speakerphone`: the phone is on speaker and the mic captures the room.
+ */
+export type CaptureMode = 'headset' | 'speakerphone';
+
+export interface LiveMicOptions {
+  captureMode?: CaptureMode;
+}
+
 export class AudioStreamPipeline {
   private ringBuffer = new AudioRingBuffer();
   private micCtx: AudioContext | null = null;
@@ -291,10 +302,26 @@ export class AudioStreamPipeline {
     }
   }
 
-  public async startLiveMic(callbacks: StreamCallbacks): Promise<void> {
+  public async startLiveMic(
+    callbacks: StreamCallbacks,
+    options: LiveMicOptions = {},
+  ): Promise<void> {
     this.stop();
+    const speakerphone = options.captureMode === 'speakerphone';
+    // Capture constraints matter a lot for the acoustic channel.
+    //
+    // - headset (default): the caller is on earbuds/headphones, so the mic only
+    //   hears the user's own voice. Echo cancellation / noise suppression /
+    //   AGC are safe and improve the signal.
+    // - speakerphone: the user puts the *phone* on speaker and the mic captures
+    //   the room. Echo cancellation then treats the caller's voice as "echo" of
+    //   a device output it never saw, and aggressively gates it; AGC pumps the
+    //   noise floor. Both destroy the ZCR / spectral-flatness / rolloff cues the
+    //   analyzer depends on, so we turn the whole DSP chain off for this mode.
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: speakerphone
+        ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+        : { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     this.micStream = stream;
 
@@ -310,6 +337,40 @@ export class AudioStreamPipeline {
     analyser.smoothingTimeConstant = 0.6;
     source.connect(analyser);
     // Note: mic source does NOT connect to destination (no feedback loop)
+
+    this.startAnalysisLoop(ctx, analyser, callbacks);
+  }
+
+  /**
+   * Analyse a REMOTE audio stream (the Guardian Link) instead of the local
+   * microphone.
+   *
+   * This is the sibling of `startLiveMic`: the same DSP, the same chunking,
+   * the same ring buffer, the same WAV encoder. The only difference is the
+   * source — a `MediaStream` that arrived over WebRTC from a caregiver's
+   * device rather than from `getUserMedia()`.
+   *
+   * The remote stream is *not* connected to the speakers, so the guardian
+   * cannot hear the protected user's room unless the protected user plays
+   * it. It is analysed only.
+   */
+  public async startRemoteStream(
+    remote: MediaStream,
+    callbacks: StreamCallbacks,
+  ): Promise<void> {
+    this.stop();
+    const ctx = new AudioContext({ sampleRate: TARGET_SAMPLE_RATE });
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+    this.micCtx = ctx;
+
+    const source = ctx.createMediaStreamSource(remote);
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    analyser.smoothingTimeConstant = 0.6;
+    source.connect(analyser);
+    // Intentionally NOT connected to ctx.destination — analysis only.
 
     this.startAnalysisLoop(ctx, analyser, callbacks);
   }

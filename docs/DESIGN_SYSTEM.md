@@ -215,6 +215,25 @@ Requires `padding-bottom: 110px` on the page content to prevent overlap.
 
 Custom CSS toggle: `<input type="checkbox">` visually hidden, overlaid by `.toggle-track` pill animated with CSS `transition`.
 
+### Guardian Link Patterns
+
+The Guardian view is designed for the **relative**, not the senior: it is calmer, denser and more
+informational, and it never reuses the senior-facing challenge overlay.
+
+| Class | Purpose |
+|-------|---------|
+| `.guardian-code-display` | The pairing-code block: a label, the monospace code, and the expiry note |
+| `.guardian-code-value` | The code itself, rendered in JetBrains Mono at display size so it can be read aloud |
+| `.guardian-linked-list` / `.guardian-linked-row` | The list of caregivers linked to this account |
+| `.guardian-linked-actions` | The per-guardian action row (`Share call audio` / `Revoke`) |
+| `.guardian-audio-panel` | The "Listen in" panel on the caregiver's side |
+| `.guardian-status-*` | Live risk index and level badges on the Guardian dashboard |
+| `.guardian-incidents-panel` | The shared redacted incident timeline |
+| `.guardian-alert-*` | The ntfy topic configuration block |
+
+The caregiver's `<audio>` element uses `.guardian-audio-element { display: none }` — it is a media sink,
+never a visible control, because the Guardian page is a status dashboard, not a player.
+
 ---
 
 ## 7. Risk Level States
@@ -225,10 +244,10 @@ The UI has three visual states driven by `fusion.riskLevel`:
 |-------------|---------------------------|-----------------|
 | `'SAFE'` | Calm single-line monitoring status | No accent color |
 | `'VERIFY'` | Caution prompt with `Show Safe-Word` ghost pill | Subtle amber tint |
-| `'CHALLENGE'` | Safe-Word question (from vault) + `End & Call [Name]` ivory pill + `Verified` ghost pill | Crimson accent |
+| `'CHALLENGE'` | Safe-Word question (from vault) + `End & Call [Name]` ivory pill + `I know this caller` ghost pill | Crimson accent |
 
 > [!IMPORTANT]
-> **Fusion invariant (non-negotiable):** A `CHALLENGE` state is NEVER triggered by acoustic score alone. It requires corroboration from behavioral dimensions (`urgency + secrecy + paymentPressure + impersonation`). This is enforced in `fusionEngine.ts` which must never be modified.
+> **Fusion invariant (non-negotiable):** A `CHALLENGE` state is NEVER triggered by acoustic score alone. It requires corroboration from behavioral dimensions (`urgency + secrecy + paymentPressure + authority`). This is enforced in `frontend/src/lib/bayesianRiskEngine.ts`: the acoustic channel only shifts log-odds once behavioural evidence clears `E ≥ 0.25`, and an acoustic-only state is hard-capped at risk index **54** — below the `CHALLENGE` threshold of **65**. (`fusionEngine.ts` contains only the 13-line acoustic smoothing helper and is not the decision point.)
 
 ---
 
@@ -281,11 +300,16 @@ At `≤ 860px`:
 | File | Role |
 |------|------|
 | `frontend/index.html` | Dark canvas background, font preconnects, no flash of light background |
-| `frontend/src/styles/adamant.css` | Complete Obsidian Studio Dark design system (tokens, layout, components) |
-| `frontend/src/App.tsx` | 4-view layout shell, oscilloscope RAF, `highlightManipulationPhrases()`, floating Command Dock |
+| `frontend/src/styles/adamant.css` | Complete Obsidian Studio Dark design system (tokens, layout, components, Guardian Link patterns) |
+| `frontend/src/App.tsx` | 5-view layout shell (Monitor / Scenarios / Privacy / Profile / Guardian), oscilloscope RAF, `highlightManipulationPhrases()`, floating Command Dock |
+| `frontend/src/components/GuardianPage.tsx` | The caregiver-facing dashboard: live status, shared incidents, "Listen in", ntfy alert setup |
 | `docs/DESIGN_SYSTEM.md` | This document |
 
 > [!NOTE]
 > The following files are **read-only** — never modify them as part of UI changes:
-> `piiScrubber.ts`, `acousticAnalyzer.ts`, `onnxSpoofEngine.ts`, `liveTranscriber.ts`,
-> `localPreFilter.ts`, `fusionEngine.ts`, `scenarios.ts`, `worker/src/index.ts`, `tests/core.test.ts`
+> `piiScrubber.ts`, `acousticAnalyzer.ts`, `liveTranscriber.ts`,
+> `bayesianRiskEngine.ts`, `localPreFilter.ts`, `fusionEngine.ts`, `scenarios.ts`,
+> `worker/src/index.ts`, `tests/core.test.ts`
+>
+> *(There is no `onnxSpoofEngine.ts` — the acoustic channel is a hand-written DSP stack with no ML
+> dependency. Any future ML model must be added behind the same `AcousticMetrics` interface.)*
